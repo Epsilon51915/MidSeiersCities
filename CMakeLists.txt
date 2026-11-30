@@ -1,15 +1,43 @@
-cmake_minimum_required(VERSION 3.18)
-project(MidSeiersCities LANGUAGES CXX)
+cmake_minimum_required(VERSION 3.16)
+project(civ_net_server LANGUAGES CXX)
+
 set(CMAKE_CXX_STANDARD 20)
-add_subdirectory(raylib-cpp raylib)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
-#include(../assets/includeable.cmake)
+add_executable(civ_server
+    src/server_main.cpp
+    src/game_state.cpp
+    src/net_socket.cpp
+)
+target_include_directories(civ_server PRIVATE include)
 
-file(GLOB sources "src/*.cpp" "src/*.c")
-add_executable(MidSeiersCities src/MidSeiersCities.cpp)
-target_link_libraries(MidSeiersCities PUBLIC raylib raylib_cpp raygui)
-set_property(TARGET MidSeiersCities PROPERTY CXX_STANDARD 20)
+add_executable(civ_client
+    src/client_main.cpp
+    src/net_socket.cpp
+)
+target_include_directories(civ_client PRIVATE include)
 
-#configure_file(../assets/audio/itemPickup.mp3 audio/itemPickup.mp3 COPYONLY)
-#configure_file(../assets/audio/luckyPickup.mp3 audio/luckyPickup.mp3 COPYONLY)
-#configure_file(../assets/audio/walk.mp3 audio/walk.mp3 COPYONLY)
+option(BUILD_GUI_CLIENT "Build the raylib graphical client" ON)
+if(BUILD_GUI_CLIENT)
+    find_package(raylib QUIET)
+    if(NOT raylib_FOUND)
+        include(FetchContent)
+        set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+        set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
+        FetchContent_Declare(
+            raylib
+            GIT_REPOSITORY https://github.com/raysan5/raylib.git
+            GIT_TAG 5.5
+            GIT_SHALLOW TRUE
+        )
+        FetchContent_MakeAvailable(raylib)
+    endif()
+
+    add_executable(civ_gui_client
+        src/gui_client_main.cpp
+        src/net_socket.cpp
+    )
+    target_include_directories(civ_gui_client PRIVATE include)
+    target_link_libraries(civ_gui_client PRIVATE raylib)
+endif()
