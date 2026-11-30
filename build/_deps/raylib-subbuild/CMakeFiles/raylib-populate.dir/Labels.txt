@@ -1,0 +1,14 @@
+# Target labels
+ raylib-populate
+# Source files and their labels
+/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-subbuild/CMakeFiles/raylib-populate
+/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-subbuild/CMakeFiles/raylib-populate.rule
+/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-subbuild/CMakeFiles/raylib-populate-complete.rule
+/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp/raylib-populate-build.rule
+/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp/raylib-populate-configure.rule
+/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp/raylib-populate-download.rule
+/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp/raylib-populate-install.rule
+/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp/raylib-populate-mkdir.rule
+/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp/raylib-populate-patch.rule
+/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp/raylib-populate-test.rule
+/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp/raylib-populate-update.rule

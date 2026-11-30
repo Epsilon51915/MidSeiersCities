@@ -1,0 +1,1 @@
+/usr/bin/c++ -Wl,--dependency-file=CMakeFiles/civ_server.dir/link.d CMakeFiles/civ_server.dir/src/server_main.cpp.o CMakeFiles/civ_server.dir/src/game_state.cpp.o CMakeFiles/civ_server.dir/src/net_socket.cpp.o -o civ_server
