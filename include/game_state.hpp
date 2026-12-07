@@ -19,6 +19,20 @@ namespace civnet {
         int32_t y = 0;
     };
 
+    enum class BotActionType : uint8_t {
+        Wait = 0,
+        Move = 1,
+        Attack = 2,
+        FoundCity = 3
+    };
+
+    struct BotAction {
+        BotActionType type = BotActionType::Wait;
+        uint32_t unitId = 0;
+        int32_t targetX = 0;
+        int32_t targetY = 0;
+    };
+
     struct Unit {
         uint32_t id = 0;
         uint32_t ownerId = 0;
@@ -137,7 +151,7 @@ namespace civnet {
         int32_t tileIndex(int32_t x, int32_t y) const { return y * width_ + x; }
         static int32_t chebyshevDist(int32_t x1, int32_t y1, int32_t x2, int32_t y2);
 
-        // Fog-of-War-aware A* pathfinding and target selection for AI bots
+        // Fog-of-War-aware A* pathfinding and Minimax decision-making for AI bots
         bool isTileTraversableForBot(const PlayerState& bot, uint32_t movingUnitId,
             int32_t x, int32_t y,
             int32_t goalX, int32_t goalY,
@@ -149,6 +163,8 @@ namespace civnet {
         bool chooseBotTarget(const PlayerState& bot, const Unit& unit,
             int32_t& outGoalX, int32_t& outGoalY,
             bool& outAllowEnemyOnGoal) const;
+        ProductionType chooseCityProductionMinimax(const PlayerState& bot, const City& city) const;
+        BotAction chooseUnitActionMinimax(const PlayerState& bot, const Unit& unit) const;
     };
 
 } // namespace civnet
