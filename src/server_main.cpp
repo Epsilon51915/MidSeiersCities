@@ -2,10 +2,12 @@
 #include "net_socket.hpp"
 #include "protocol.hpp"
 
+#include <chrono>
 #include <csignal>
 #include <cstdlib>
 #include <iostream>
 #include <poll.h>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -64,10 +66,22 @@ void sendSnapshotsToAll(std::vector<ClientSlot>& clients, const GameWorld& world
     }
 }
 
-void processBotsIfNeeded(GameWorld& world, std::vector<ClientSlot>& clients) {
-    if (!world.isStarted() || world.isGameOver()) return;
+void broadcastGameOverIfNeeded(const GameWorld& world, std::vector<ClientSlot>& clients, bool& gameOverSent) {
+    if (world.isGameOver() && !gameOverSent) {
+        gameOverSent = true;
+        const PlayerState* w = world.findPlayer(world.winnerId());
+        std::string wName = w ? w->name : "Unknown";
+        std::cout << "[Server] Game Over! Winner: " << wName << " (" << world.gameOverReason() << ")\n";
+        broadcastPacket(clients, makeGameOver(world.winnerId(), world.gameOverReason()));
+    }
+}
 
-    // Run in-process bots whose turn it is (or all alive bots in Simultaneous mode)
+void processBotsIfNeeded(GameWorld& world, std::vector<ClientSlot>& clients, bool& gameOverSent) {
+    if (!world.isStarted() || world.isGameOver()) {
+        broadcastGameOverIfNeeded(world, clients, gameOverSent);
+        return;
+    }
+
     int safety = 0;
     while (!world.isGameOver() && safety++ < 32) {
         bool anyBotActed = false;
@@ -103,12 +117,7 @@ void processBotsIfNeeded(GameWorld& world, std::vector<ClientSlot>& clients) {
     }
 
     sendSnapshotsToAll(clients, world);
-    if (world.isGameOver()) {
-        const PlayerState* w = world.findPlayer(world.winnerId());
-        std::string wName = w ? w->name : "Unknown";
-        std::cout << "[Server] Game Over! Winner: " << wName << " (" << world.gameOverReason() << ")\n";
-        broadcastPacket(clients, makeGameOver(world.winnerId(), world.gameOverReason()));
-    }
+    broadcastGameOverIfNeeded(world, clients, gameOverSent);
 }
 } // namespace
 
@@ -120,8 +129,10 @@ int main(int argc, char* argv[]) {
     int expectedRemote = 1;
     int inProcBots = 1;
     int maxTurns = 20;
-    uint32_t seed = 42;
+    uint32_t seed = 0;
+    bool hasSeed = false;
     TurnMode mode = TurnMode::Sequential;
+    MapType mapType = MapType::Random;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -129,11 +140,23 @@ int main(int argc, char* argv[]) {
         else if (arg == "--players" && i + 1 < argc) expectedRemote = std::stoi(argv[++i]);
         else if (arg == "--bots" && i + 1 < argc) inProcBots = std::stoi(argv[++i]);
         else if (arg == "--turns" && i + 1 < argc) maxTurns = std::stoi(argv[++i]);
-        else if (arg == "--seed" && i + 1 < argc) seed = static_cast<uint32_t>(std::stoul(argv[++i]));
+        else if (arg == "--seed" && i + 1 < argc) { seed = static_cast<uint32_t>(std::stoul(argv[++i])); hasSeed = true; }
         else if (arg == "--mode" && i + 1 < argc) {
             std::string m = argv[++i];
             mode = (m == "simultaneous") ? TurnMode::Simultaneous : TurnMode::Sequential;
+        } else if (arg == "--map" && i + 1 < argc) {
+            std::string mt = argv[++i];
+            if (mt == "continents") mapType = MapType::Continents;
+            else if (mt == "pangaea") mapType = MapType::Pangaea;
+            else if (mt == "archipelago") mapType = MapType::Archipelago;
+            else if (mt == "highlands") mapType = MapType::Highlands;
+            else mapType = MapType::Random;
         }
+    }
+
+    if (!hasSeed) {
+        std::random_device rd;
+        seed = rd() ^ static_cast<uint32_t>(std::chrono::high_resolution_clock::now().time_since_epoch().count());
     }
 
     TcpListener listener;
@@ -143,14 +166,19 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    GameWorld world(16, 12, seed, maxTurns, mode);
+    GameWorld world(16, 12, seed, maxTurns, mode, mapType);
     std::vector<ClientSlot> clients;
+    bool gameOverSent = false;
+    bool hasGameOverTime = false;
+    std::chrono::steady_clock::time_point gameOverTime;
 
     std::cout << "[Server] Listening on port " << port
               << " | remote_players=" << expectedRemote
               << " | inproc_bots=" << inProcBots
               << " | max_turns=" << maxTurns
-              << " | mode=" << (mode == TurnMode::Sequential ? "sequential" : "simultaneous") << "\n";
+              << " | mode=" << (mode == TurnMode::Sequential ? "sequential" : "simultaneous")
+              << " | map=" << mapTypeName(world.resolvedMapType())
+              << " | seed=" << world.seed() << "\n";
 
     int connectedRemote = 0;
 
@@ -168,7 +196,6 @@ int main(int argc, char* argv[]) {
             break;
         }
 
-        // Accept new connections
         if (pfds[0].revents & POLLIN) {
             TcpConnection newConn;
             std::string peer;
@@ -178,7 +205,6 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        // Process existing clients
         for (size_t i = 0; i < clients.size();) {
             short rev = (i + 1 < pfds.size()) ? pfds[i + 1].revents : 0;
             bool alive = true;
@@ -206,7 +232,6 @@ int main(int argc, char* argv[]) {
                                     continue;
                                 }
 
-                                // Check reconnect by token
                                 PlayerState* existing = nullptr;
                                 if (reqToken != 0) {
                                     for (auto& p : world.players()) {
@@ -229,6 +254,9 @@ int main(int argc, char* argv[]) {
                                     std::cout << "[Server] Player '" << existing->name << "' reconnected.\n";
                                     if (world.isStarted()) {
                                         clients[i].conn.queuePacket(world.serializeSnapshotFor(existing->id));
+                                        if (world.isGameOver()) {
+                                            clients[i].conn.queuePacket(makeGameOver(world.winnerId(), world.gameOverReason()));
+                                        }
                                     }
                                 } else if (world.isStarted()) {
                                     clients[i].conn.queuePacket(makeCommandResult(false, "Game already started"));
@@ -256,7 +284,7 @@ int main(int argc, char* argv[]) {
                                         std::cout << "[Server] Lobby full. Game started!\n";
                                         broadcastPacket(clients, makeTurnStarted(world.currentTurn(), world.activePlayerId()));
                                         sendSnapshotsToAll(clients, world);
-                                        processBotsIfNeeded(world, clients);
+                                        processBotsIfNeeded(world, clients, gameOverSent);
                                     }
                                 }
                             } else if (type == MsgType::Ping) {
@@ -271,7 +299,7 @@ int main(int argc, char* argv[]) {
                                 world.startGame();
                                 broadcastPacket(clients, makeTurnStarted(world.currentTurn(), world.activePlayerId()));
                                 sendSnapshotsToAll(clients, world);
-                                processBotsIfNeeded(world, clients);
+                                processBotsIfNeeded(world, clients, gameOverSent);
                             } else if (type == MsgType::MoveUnit) {
                                 uint32_t uid = r.readU32();
                                 int32_t tx = r.readI32();
@@ -279,11 +307,20 @@ int main(int argc, char* argv[]) {
                                 auto res = world.moveUnit(clients[i].playerId, uid, tx, ty);
                                 clients[i].conn.queuePacket(makeCommandResult(res.ok, res.message));
                                 for (const auto& ev : res.broadcastEvents) broadcastPacket(clients, makeEventLog(ev));
-                                if (res.ok) sendSnapshotsToAll(clients, world);
+                                if (res.ok) {
+                                    sendSnapshotsToAll(clients, world);
+                                    broadcastGameOverIfNeeded(world, clients, gameOverSent);
+                                }
                             } else if (type == MsgType::FoundCity) {
                                 uint32_t uid = r.readU32();
                                 std::string cname = r.readString();
                                 auto res = world.foundCity(clients[i].playerId, uid, cname);
+                                clients[i].conn.queuePacket(makeCommandResult(res.ok, res.message));
+                                for (const auto& ev : res.broadcastEvents) broadcastPacket(clients, makeEventLog(ev));
+                                if (res.ok) sendSnapshotsToAll(clients, world);
+                            } else if (type == MsgType::DevelopTile) {
+                                uint32_t uid = r.readU32();
+                                auto res = world.developTile(clients[i].playerId, uid);
                                 clients[i].conn.queuePacket(makeCommandResult(res.ok, res.message));
                                 for (const auto& ev : res.broadcastEvents) broadcastPacket(clients, makeEventLog(ev));
                                 if (res.ok) sendSnapshotsToAll(clients, world);
@@ -294,7 +331,10 @@ int main(int argc, char* argv[]) {
                                 auto res = world.attackUnit(clients[i].playerId, uid, tx, ty);
                                 clients[i].conn.queuePacket(makeCommandResult(res.ok, res.message));
                                 for (const auto& ev : res.broadcastEvents) broadcastPacket(clients, makeEventLog(ev));
-                                if (res.ok) sendSnapshotsToAll(clients, world);
+                                if (res.ok) {
+                                    sendSnapshotsToAll(clients, world);
+                                    broadcastGameOverIfNeeded(world, clients, gameOverSent);
+                                }
                             } else if (type == MsgType::SetProduction) {
                                 uint32_t cid = r.readU32();
                                 ProductionType pt = static_cast<ProductionType>(r.readU8());
@@ -309,7 +349,7 @@ int main(int argc, char* argv[]) {
                                 if (res.ok) {
                                     broadcastPacket(clients, makeTurnStarted(world.currentTurn(), world.activePlayerId()));
                                     sendSnapshotsToAll(clients, world);
-                                    processBotsIfNeeded(world, clients);
+                                    processBotsIfNeeded(world, clients, gameOverSent);
                                 }
                             }
                         } catch (const std::exception& ex) {
@@ -327,7 +367,7 @@ int main(int argc, char* argv[]) {
                 if (clients[i].playerId != 0) {
                     if (PlayerState* ps = world.findPlayer(clients[i].playerId)) {
                         ps->connected = false;
-                        std::cout << "[Server] Player '" << ps->name << "' disconnected (can reconnect with token=" << ps->sessionToken << ").\n";
+                        std::cout << "[Server] Player '" << ps->name << "' disconnected (token=" << ps->sessionToken << ").\n";
                     }
                 }
                 clients.erase(clients.begin() + static_cast<ptrdiff_t>(i));
@@ -336,13 +376,21 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        // Keep server alive briefly after gameOver so clients receive the GameOver packet
         if (world.isGameOver()) {
+            broadcastGameOverIfNeeded(world, clients, gameOverSent);
+            if (!hasGameOverTime) {
+                hasGameOverTime = true;
+                gameOverTime = std::chrono::steady_clock::now();
+            }
             bool pending = false;
             for (const auto& c : clients) {
                 if (c.conn.hasPendingWrites()) pending = true;
             }
-            if (!pending) break;
+            auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - gameOverTime).count();
+            if (!pending && (clients.empty() || elapsedMs >= 1500)) {
+                break;
+            }
         }
     }
 

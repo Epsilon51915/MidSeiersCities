@@ -1,10 +1,10 @@
 _deps/raylib-build/raylib/external/glfw/src/CMakeFiles/glfw.dir/linux_joystick.c.o: \
- /mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-src/src/external/glfw/src/linux_joystick.c \
+ /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/src/linux_joystick.c \
  /usr/include/stdc-predef.h \
- /mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-src/src/external/glfw/src/internal.h \
- /mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-src/src/external/glfw/src/../include/GLFW/glfw3.h \
- /usr/lib/gcc/x86_64-linux-gnu/15/include/stddef.h \
- /usr/lib/gcc/x86_64-linux-gnu/15/include/stdint.h /usr/include/stdint.h \
+ /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/src/internal.h \
+ /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/src/../include/GLFW/glfw3.h \
+ /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h \
+ /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h /usr/include/stdint.h \
  /usr/include/x86_64-linux-gnu/bits/libc-header-start.h \
  /usr/include/features.h /usr/include/features-time64.h \
  /usr/include/x86_64-linux-gnu/bits/wordsize.h \
@@ -20,9 +20,9 @@ _deps/raylib-build/raylib/external/glfw/src/CMakeFiles/glfw.dir/linux_joystick.c
  /usr/include/x86_64-linux-gnu/bits/stdint-intn.h \
  /usr/include/x86_64-linux-gnu/bits/stdint-uintn.h \
  /usr/include/x86_64-linux-gnu/bits/stdint-least.h \
- /mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-src/src/external/glfw/src/platform.h \
- /mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-src/src/external/glfw/src/null_platform.h \
- /mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-src/src/external/glfw/src/x11_platform.h \
+ /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/src/platform.h \
+ /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/src/null_platform.h \
+ /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/src/x11_platform.h \
  /usr/include/unistd.h /usr/include/x86_64-linux-gnu/bits/posix_opt.h \
  /usr/include/x86_64-linux-gnu/bits/environments.h \
  /usr/include/x86_64-linux-gnu/bits/confname.h \
@@ -74,7 +74,7 @@ _deps/raylib-build/raylib/external/glfw/src/CMakeFiles/glfw.dir/linux_joystick.c
  /usr/include/X11/Xosdefs.h /usr/include/X11/keysym.h \
  /usr/include/X11/keysymdef.h /usr/include/X11/Xatom.h \
  /usr/include/X11/Xresource.h /usr/include/X11/Xcursor/Xcursor.h \
- /usr/include/stdio.h /usr/lib/gcc/x86_64-linux-gnu/15/include/stdarg.h \
+ /usr/include/stdio.h /usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h \
  /usr/include/x86_64-linux-gnu/bits/types/__fpos_t.h \
  /usr/include/x86_64-linux-gnu/bits/types/__mbstate_t.h \
  /usr/include/x86_64-linux-gnu/bits/types/__fpos64_t.h \
@@ -95,34 +95,32 @@ _deps/raylib-build/raylib/external/glfw/src/CMakeFiles/glfw.dir/linux_joystick.c
  /usr/include/X11/extensions/xfixeswire.h \
  /usr/include/X11/extensions/shape.h \
  /usr/include/X11/extensions/shapeconst.h \
- /mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-src/src/external/glfw/src/xkb_unicode.h \
- /mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-src/src/external/glfw/src/posix_poll.h \
+ /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/src/xkb_unicode.h \
+ /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/src/posix_poll.h \
  /usr/include/poll.h /usr/include/x86_64-linux-gnu/sys/poll.h \
  /usr/include/x86_64-linux-gnu/bits/poll.h \
- /mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-src/src/external/glfw/src/null_joystick.h \
- /mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-src/src/external/glfw/src/linux_joystick.h \
+ /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/src/null_joystick.h \
+ /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/src/linux_joystick.h \
  /usr/include/linux/input.h /usr/include/x86_64-linux-gnu/sys/time.h \
  /usr/include/x86_64-linux-gnu/sys/ioctl.h \
  /usr/include/x86_64-linux-gnu/bits/ioctls.h \
  /usr/include/x86_64-linux-gnu/asm/ioctls.h \
  /usr/include/asm-generic/ioctls.h /usr/include/linux/ioctl.h \
  /usr/include/x86_64-linux-gnu/asm/ioctl.h \
- /usr/include/asm-generic/ioctl.h /usr/include/linux/sockios.h \
- /usr/include/x86_64-linux-gnu/asm/bitsperlong.h \
- /usr/include/asm-generic/bitsperlong.h \
- /usr/include/x86_64-linux-gnu/asm/sockios.h \
- /usr/include/asm-generic/sockios.h \
+ /usr/include/asm-generic/ioctl.h \
  /usr/include/x86_64-linux-gnu/bits/ioctl-types.h \
  /usr/include/x86_64-linux-gnu/sys/ttydefaults.h \
  /usr/include/linux/types.h /usr/include/x86_64-linux-gnu/asm/types.h \
  /usr/include/asm-generic/types.h /usr/include/asm-generic/int-ll64.h \
- /usr/include/linux/posix_types.h /usr/include/linux/stddef.h \
+ /usr/include/x86_64-linux-gnu/asm/bitsperlong.h \
+ /usr/include/asm-generic/bitsperlong.h /usr/include/linux/posix_types.h \
+ /usr/include/linux/stddef.h \
  /usr/include/x86_64-linux-gnu/asm/posix_types.h \
  /usr/include/x86_64-linux-gnu/asm/posix_types_64.h \
  /usr/include/asm-generic/posix_types.h \
  /usr/include/linux/input-event-codes.h /usr/include/linux/limits.h \
  /usr/include/regex.h \
- /mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-src/src/external/glfw/src/posix_thread.h \
+ /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/src/posix_thread.h \
  /usr/include/pthread.h /usr/include/sched.h \
  /usr/include/x86_64-linux-gnu/bits/sched.h \
  /usr/include/x86_64-linux-gnu/bits/types/struct_sched_param.h \
@@ -136,8 +134,8 @@ _deps/raylib-build/raylib/external/glfw/src/CMakeFiles/glfw.dir/linux_joystick.c
  /usr/include/x86_64-linux-gnu/bits/types/struct___jmp_buf_tag.h \
  /usr/include/x86_64-linux-gnu/bits/pthread_stack_min-dynamic.h \
  /usr/include/x86_64-linux-gnu/bits/pthread_stack_min.h \
- /mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-src/src/external/glfw/src/posix_time.h \
- /mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/_deps/raylib-src/src/external/glfw/src/../include/GLFW/glfw3native.h \
+ /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/src/posix_time.h \
+ /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/src/../include/GLFW/glfw3native.h \
  /usr/include/x86_64-linux-gnu/sys/stat.h \
  /usr/include/x86_64-linux-gnu/bits/stat.h \
  /usr/include/x86_64-linux-gnu/bits/struct_stat.h \

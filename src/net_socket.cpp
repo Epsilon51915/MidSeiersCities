@@ -66,7 +66,7 @@ bool TcpConnection::flushWrites() {
         if (n > 0) {
             sendBuf_.erase(sendBuf_.begin(), sendBuf_.begin() + n);
         } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-            return true; // Try again on next POLLOUT
+            return true;
         } else if (n < 0 && errno == EINTR) {
             continue;
         } else {
@@ -78,19 +78,22 @@ bool TcpConnection::flushWrites() {
 
 bool TcpConnection::readIncoming(std::vector<std::vector<uint8_t>>& outPayloads) {
     if (fd_ < 0) return false;
+    bool peerClosedOrErr = false;
     uint8_t tmp[4096];
     while (true) {
         ssize_t n = ::recv(fd_, tmp, sizeof(tmp), 0);
         if (n > 0) {
             recvBuf_.insert(recvBuf_.end(), tmp, tmp + n);
         } else if (n == 0) {
-            return false; // Peer disconnected cleanly
+            peerClosedOrErr = true; // Drain buffered packets before reporting EOF
+            break;
         } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
             break;
         } else if (errno == EINTR) {
             continue;
         } else {
-            return false;
+            peerClosedOrErr = true;
+            break;
         }
     }
 
@@ -99,16 +102,16 @@ bool TcpConnection::readIncoming(std::vector<std::vector<uint8_t>>& outPayloads)
         std::memcpy(&netLen, recvBuf_.data(), 4);
         uint32_t payloadLen = ntohl(netLen);
         if (payloadLen == 0 || payloadLen > MAX_PACKET_SIZE) {
-            return false; // Invalid frame
+            return false;
         }
         if (recvBuf_.size() < 4 + payloadLen) {
-            break; // Wait for rest of packet
+            break;
         }
         std::vector<uint8_t> payload(recvBuf_.begin() + 4, recvBuf_.begin() + 4 + payloadLen);
         recvBuf_.erase(recvBuf_.begin(), recvBuf_.begin() + 4 + payloadLen);
         outPayloads.push_back(std::move(payload));
     }
-    return true;
+    return !peerClosedOrErr;
 }
 
 bool TcpConnection::sendBlocking(const std::vector<uint8_t>& packet) {
@@ -126,7 +129,6 @@ bool TcpConnection::sendBlocking(const std::vector<uint8_t>& packet) {
 
 bool TcpConnection::recvOneBlocking(std::vector<uint8_t>& outPayload, int timeoutMs) {
     std::vector<std::vector<uint8_t>> batch;
-    // First check if a full packet is already buffered
     while (recvBuf_.size() >= 4) {
         uint32_t netLen = 0;
         std::memcpy(&netLen, recvBuf_.data(), 4);
@@ -142,12 +144,9 @@ bool TcpConnection::recvOneBlocking(std::vector<uint8_t>& outPayload, int timeou
         struct pollfd pfd{fd_, POLLIN, 0};
         int rc = ::poll(&pfd, 1, timeoutMs);
         if (rc <= 0) return false;
-        if (!readIncoming(batch)) return false;
+        bool ok = readIncoming(batch);
         if (!batch.empty()) {
             outPayload = std::move(batch.front());
-            // Re-prepend any extra packets back? No, keep them in a queue?
-            // Simpler: if batch has >1, push extras back? Better: store in recvBuf_ or handle in caller.
-            // Since client reads in a loop, let's re-frame extras into recvBuf_ front so none are lost.
             if (batch.size() > 1) {
                 std::vector<uint8_t> leftover;
                 for (size_t i = 1; i < batch.size(); ++i) {
@@ -160,6 +159,7 @@ bool TcpConnection::recvOneBlocking(std::vector<uint8_t>& outPayload, int timeou
             }
             return true;
         }
+        if (!ok) return false;
     }
 }
 
@@ -204,7 +204,6 @@ TcpListener::~TcpListener() {
 bool TcpListener::listenOn(uint16_t port, std::string& err) {
     fd_ = ::socket(AF_INET6, SOCK_STREAM, 0);
     if (fd_ < 0) {
-        // Fallback to IPv4
         fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
         if (fd_ < 0) {
             err = std::strerror(errno);

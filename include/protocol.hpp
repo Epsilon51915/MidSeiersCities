@@ -22,6 +22,7 @@ enum class MsgType : uint8_t {
     SetProduction  = 6,
     EndTurn        = 7,
     Ping           = 8,
+    DevelopTile    = 9,
 
     // Server -> Client
     JoinAccept     = 101,
@@ -34,35 +35,135 @@ enum class MsgType : uint8_t {
 };
 
 enum class TerrainType : uint8_t {
-    Grass = 0,
-    Plains = 1,
-    Forest = 2,
-    Hills = 3,
-    Water = 4
+    Grass    = 0,
+    Plains   = 1,
+    Forest   = 2,
+    Hills    = 3,
+    Water    = 4,
+    Mountain = 5
 };
+
+enum class ResourceType : uint8_t {
+    None = 0,
+    Wood = 1,
+    Iron = 2
+};
+
+inline const char* resourceName(ResourceType r) {
+    switch (r) {
+        case ResourceType::Wood: return "Wood";
+        case ResourceType::Iron: return "Iron";
+        default:                 return "None";
+    }
+}
+
+inline int32_t terrainMoveCost(TerrainType t) {
+    switch (t) {
+        case TerrainType::Grass:    return 1;
+        case TerrainType::Plains:   return 1;
+        case TerrainType::Forest:   return 2;
+        case TerrainType::Hills:    return 2;
+        case TerrainType::Water:    return -1;
+        case TerrainType::Mountain: return -1;
+        default:                    return -1;
+    }
+}
+
+inline const char* terrainName(TerrainType t) {
+    switch (t) {
+        case TerrainType::Grass:    return "Grassland";
+        case TerrainType::Plains:   return "Plains";
+        case TerrainType::Forest:   return "Forest";
+        case TerrainType::Hills:    return "Hills";
+        case TerrainType::Water:    return "Water";
+        case TerrainType::Mountain: return "Mountain";
+        default:                    return "Unknown";
+    }
+}
 
 enum class UnitType : uint8_t {
-    Settler = 0,
-    Warrior = 1
+    Settler  = 0,
+    Warrior  = 1,
+    Archer   = 2,
+    Defender = 3,
+    Builder  = 4
 };
 
+inline const char* unitTypeName(UnitType u) {
+    switch (u) {
+        case UnitType::Settler:  return "Settler";
+        case UnitType::Warrior:  return "Warrior";
+        case UnitType::Archer:   return "Archer";
+        case UnitType::Defender: return "Defender";
+        case UnitType::Builder:  return "Builder";
+        default:                 return "Unit";
+    }
+}
+
+inline int32_t unitAttackRange(UnitType u) {
+    switch (u) {
+        case UnitType::Archer:   return 2;
+        case UnitType::Warrior:  return 1;
+        case UnitType::Defender: return 1;
+        default:                 return 0;
+    }
+}
+
 enum class ProductionType : uint8_t {
-    None = 0,
-    Warrior = 1,
-    Settler = 2,
-    Monument = 3
+    None     = 0,
+    Warrior  = 1,
+    Settler  = 2,
+    Monument = 3,
+    Archer   = 4,
+    Defender = 5,
+    Builder  = 6
 };
+
+struct ProductionCostSpec {
+    int32_t prod = 0;
+    int32_t gold = 0;
+    int32_t wood = 0;
+    int32_t iron = 0;
+};
+
+inline ProductionCostSpec productionSpec(ProductionType prod, int32_t buildersBuilt = 0) {
+    switch (prod) {
+        case ProductionType::Builder:  return {8 + buildersBuilt * 4, 3 + buildersBuilt * 2, 0, 0};
+        case ProductionType::Warrior:  return {15,  5, 0, 0};
+        case ProductionType::Archer:   return {18,  8, 5, 0};
+        case ProductionType::Defender: return {20, 10, 0, 5};
+        case ProductionType::Settler:  return {25, 15, 5, 0};
+        case ProductionType::Monument: return {20, 10, 0, 0};
+        default:                       return {9999, 0, 0, 0};
+    }
+}
+
+inline int32_t productionCost(ProductionType prod, int32_t buildersBuilt = 0) {
+    return productionSpec(prod, buildersBuilt).prod;
+}
+
+inline const char* productionName(ProductionType prod) {
+    switch (prod) {
+        case ProductionType::Builder:  return "Builder";
+        case ProductionType::Warrior:  return "Warrior";
+        case ProductionType::Settler:  return "Settler";
+        case ProductionType::Monument: return "Monument";
+        case ProductionType::Archer:   return "Archer";
+        case ProductionType::Defender: return "Defender";
+        default:                       return "None";
+    }
+}
 
 enum class VisibilityState : uint8_t {
     Unexplored = 0,
-    Explored   = 1, // Seen previously, currently in Fog of War
-    Visible    = 2  // Currently in sight radius
+    Explored   = 1,
+    Visible    = 2
 };
 
 class PacketWriter {
 public:
     explicit PacketWriter(MsgType type) {
-        buf_.resize(5); // 4 bytes length placeholder + 1 byte type
+        buf_.resize(5);
         buf_[4] = static_cast<uint8_t>(type);
     }
 

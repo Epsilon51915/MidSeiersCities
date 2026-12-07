@@ -1,1 +1,1 @@
-/usr/bin/c++ -Wl,--dependency-file=CMakeFiles/civ_client.dir/link.d CMakeFiles/civ_client.dir/src/client_main.cpp.o CMakeFiles/civ_client.dir/src/net_socket.cpp.o -o civ_client
+/usr/bin/c++ CMakeFiles/civ_client.dir/src/client_main.cpp.o CMakeFiles/civ_client.dir/src/net_socket.cpp.o -o civ_client 
