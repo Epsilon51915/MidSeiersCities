@@ -2,6 +2,8 @@
 #include "net_socket.hpp"
 #include "protocol.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
@@ -50,10 +52,40 @@ std::vector<uint8_t> makeGameOver(uint32_t winnerId, const std::string& reason) 
     return w.finalize();
 }
 
+std::vector<uint8_t> makeAttackEffect(const AttackAnimEvent& ev) {
+    PacketWriter w(MsgType::AttackEffect);
+    w.writeU32(ev.attackerId);
+    w.writeU32(ev.attackerOwnerId);
+    w.writeU8(static_cast<uint8_t>(ev.attackerType));
+    w.writeI32(ev.fromX);
+    w.writeI32(ev.fromY);
+    w.writeI32(ev.toX);
+    w.writeI32(ev.toY);
+    w.writeBool(ev.isRanged);
+    w.writeI32(ev.damageDealt);
+    return w.finalize();
+}
+
 void broadcastPacket(std::vector<ClientSlot>& clients, const std::vector<uint8_t>& pkt) {
     for (auto& c : clients) {
         if (c.playerId != 0 && c.conn.isOpen()) {
             c.conn.queuePacket(pkt);
+        }
+    }
+}
+
+void sendAttackEffects(std::vector<ClientSlot>& clients, GameWorld& world) {
+    auto anims = world.takePendingAttackEvents();
+    for (const auto& ev : anims) {
+        auto pkt = makeAttackEffect(ev);
+        for (auto& c : clients) {
+            if (c.playerId != 0 && c.conn.isOpen()) {
+                if (c.playerId == ev.attackerOwnerId ||
+                    world.isTileVisibleTo(c.playerId, ev.fromX, ev.fromY) ||
+                    world.isTileVisibleTo(c.playerId, ev.toX, ev.toY)) {
+                    c.conn.queuePacket(pkt);
+                }
+            }
         }
     }
 }
@@ -90,6 +122,7 @@ void processBotsIfNeeded(GameWorld& world, std::vector<ClientSlot>& clients, boo
             if (active && active->isBot && active->alive) {
                 bool turnAdv = false;
                 auto evs = world.runBotTurn(active->id, turnAdv);
+                sendAttackEffects(clients, world);
                 for (const auto& e : evs) {
                     std::cout << "[Event] " << e << "\n";
                     broadcastPacket(clients, makeEventLog(e));
@@ -102,6 +135,7 @@ void processBotsIfNeeded(GameWorld& world, std::vector<ClientSlot>& clients, boo
                 if (p.isBot && p.alive && !p.endedTurn) {
                     bool turnAdv = false;
                     auto evs = world.runBotTurn(p.id, turnAdv);
+                    sendAttackEffects(clients, world);
                     for (const auto& e : evs) {
                         std::cout << "[Event] " << e << "\n";
                         broadcastPacket(clients, makeEventLog(e));
@@ -119,6 +153,13 @@ void processBotsIfNeeded(GameWorld& world, std::vector<ClientSlot>& clients, boo
     sendSnapshotsToAll(clients, world);
     broadcastGameOverIfNeeded(world, clients, gameOverSent);
 }
+
+std::string toLowerStr(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return s;
+}
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -131,8 +172,29 @@ int main(int argc, char* argv[]) {
     int maxTurns = 20;
     uint32_t seed = 0;
     bool hasSeed = false;
+    bool hasSizeFlag = false;
+    std::string worldSizeName = "small";
+    int32_t mapWidth = 16;
+    int32_t mapHeight = 12;
     TurnMode mode = TurnMode::Sequential;
     MapType mapType = MapType::Random;
+
+    auto applyWorldSize = [&](const std::string& raw) {
+        std::string s = toLowerStr(raw);
+        if (s == "2" || s == "normal" || s == "n" || s == "medium") {
+            worldSizeName = "Normal";
+            mapWidth = 32;
+            mapHeight = 24;
+        } else if (s == "3" || s == "large" || s == "l") {
+            worldSizeName = "Large";
+            mapWidth = 64;
+            mapHeight = 48;
+        } else {
+            worldSizeName = "Small";
+            mapWidth = 16;
+            mapHeight = 12;
+        }
+    };
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -141,6 +203,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--bots" && i + 1 < argc) inProcBots = std::stoi(argv[++i]);
         else if (arg == "--turns" && i + 1 < argc) maxTurns = std::stoi(argv[++i]);
         else if (arg == "--seed" && i + 1 < argc) { seed = static_cast<uint32_t>(std::stoul(argv[++i])); hasSeed = true; }
+        else if (arg == "--size" && i + 1 < argc) { applyWorldSize(argv[++i]); hasSizeFlag = true; }
         else if (arg == "--mode" && i + 1 < argc) {
             std::string m = argv[++i];
             mode = (m == "simultaneous") ? TurnMode::Simultaneous : TurnMode::Sequential;
@@ -151,6 +214,20 @@ int main(int argc, char* argv[]) {
             else if (mt == "archipelago") mapType = MapType::Archipelago;
             else if (mt == "highlands") mapType = MapType::Highlands;
             else mapType = MapType::Random;
+        }
+    }
+
+    if (!hasSizeFlag) {
+        std::cout << "Select world size:\n"
+                  << "  1) Small  (16x12)\n"
+                  << "  2) Normal (32x24, 2x Small)\n"
+                  << "  3) Large  (64x48, 4x Small)\n"
+                  << "Choice [1-3 or small/normal/large, default 1]: " << std::flush;
+        std::string choice;
+        if (std::getline(std::cin, choice) && !choice.empty()) {
+            applyWorldSize(choice);
+        } else {
+            applyWorldSize("small");
         }
     }
 
@@ -166,7 +243,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    GameWorld world(16, 12, seed, maxTurns, mode, mapType);
+    GameWorld world(mapWidth, mapHeight, seed, maxTurns, mode, mapType);
     std::vector<ClientSlot> clients;
     bool gameOverSent = false;
     bool hasGameOverTime = false;
@@ -177,6 +254,7 @@ int main(int argc, char* argv[]) {
               << " | inproc_bots=" << inProcBots
               << " | max_turns=" << maxTurns
               << " | mode=" << (mode == TurnMode::Sequential ? "sequential" : "simultaneous")
+              << " | size=" << worldSizeName << "(" << mapWidth << "x" << mapHeight << ")"
               << " | map=" << mapTypeName(world.resolvedMapType())
               << " | seed=" << world.seed() << "\n";
 
@@ -324,12 +402,26 @@ int main(int argc, char* argv[]) {
                                 clients[i].conn.queuePacket(makeCommandResult(res.ok, res.message));
                                 for (const auto& ev : res.broadcastEvents) broadcastPacket(clients, makeEventLog(ev));
                                 if (res.ok) sendSnapshotsToAll(clients, world);
+                            } else if (type == MsgType::ConstructBuilding) {
+                                uint32_t uid = r.readU32();
+                                BuildingType bt = static_cast<BuildingType>(r.readU8());
+                                auto res = world.constructBuilding(clients[i].playerId, uid, bt);
+                                clients[i].conn.queuePacket(makeCommandResult(res.ok, res.message));
+                                for (const auto& ev : res.broadcastEvents) broadcastPacket(clients, makeEventLog(ev));
+                                if (res.ok) sendSnapshotsToAll(clients, world);
+                            } else if (type == MsgType::SelectTech) {
+                                TechId tid = static_cast<TechId>(r.readU8());
+                                auto res = world.selectTech(clients[i].playerId, tid);
+                                clients[i].conn.queuePacket(makeCommandResult(res.ok, res.message));
+                                for (const auto& ev : res.broadcastEvents) broadcastPacket(clients, makeEventLog(ev));
+                                if (res.ok) sendSnapshotsToAll(clients, world);
                             } else if (type == MsgType::AttackUnit) {
                                 uint32_t uid = r.readU32();
                                 int32_t tx = r.readI32();
                                 int32_t ty = r.readI32();
                                 auto res = world.attackUnit(clients[i].playerId, uid, tx, ty);
                                 clients[i].conn.queuePacket(makeCommandResult(res.ok, res.message));
+                                sendAttackEffects(clients, world);
                                 for (const auto& ev : res.broadcastEvents) broadcastPacket(clients, makeEventLog(ev));
                                 if (res.ok) {
                                     sendSnapshotsToAll(clients, world);

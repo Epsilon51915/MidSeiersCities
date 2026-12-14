@@ -1,7 +1,7 @@
 CMakeFiles/civ_client.dir/src/client_main.cpp.o: \
- /home/tyler/civ_net_server/src/client_main.cpp \
+ /home/tyler/MidSeiersCities-main/src/client_main.cpp \
  /usr/include/stdc-predef.h \
- /home/tyler/civ_net_server/include/net_socket.hpp \
+ /home/tyler/MidSeiersCities-main/include/net_socket.hpp \
  /usr/include/c++/13/cstdint \
  /usr/include/x86_64-linux-gnu/c++/13/bits/c++config.h \
  /usr/include/x86_64-linux-gnu/c++/13/bits/os_defines.h \
@@ -141,7 +141,11 @@ CMakeFiles/civ_client.dir/src/client_main.cpp.o: \
  /usr/include/x86_64-linux-gnu/bits/types/error_t.h \
  /usr/include/c++/13/bits/charconv.h \
  /usr/include/c++/13/bits/basic_string.tcc \
- /home/tyler/civ_net_server/include/protocol.hpp /usr/include/arpa/inet.h \
+ /home/tyler/MidSeiersCities-main/include/protocol.hpp \
+ /usr/include/c++/13/algorithm /usr/include/c++/13/bits/ranges_algo.h \
+ /usr/include/c++/13/bits/ranges_algobase.h \
+ /usr/include/c++/13/pstl/glue_algorithm_defs.h \
+ /usr/include/c++/13/pstl/execution_defs.h /usr/include/arpa/inet.h \
  /usr/include/netinet/in.h /usr/include/x86_64-linux-gnu/sys/socket.h \
  /usr/include/x86_64-linux-gnu/bits/types/struct_iovec.h \
  /usr/include/x86_64-linux-gnu/bits/socket.h \

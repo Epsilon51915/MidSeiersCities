@@ -8,8 +8,8 @@ set(CMAKE_DEPENDS_LANGUAGES
 
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
-  "/home/tyler/civ_net_server/src/client_main.cpp" "CMakeFiles/civ_client.dir/src/client_main.cpp.o" "gcc" "CMakeFiles/civ_client.dir/src/client_main.cpp.o.d"
-  "/home/tyler/civ_net_server/src/net_socket.cpp" "CMakeFiles/civ_client.dir/src/net_socket.cpp.o" "gcc" "CMakeFiles/civ_client.dir/src/net_socket.cpp.o.d"
+  "/home/tyler/MidSeiersCities-main/src/client_main.cpp" "CMakeFiles/civ_client.dir/src/client_main.cpp.o" "gcc" "CMakeFiles/civ_client.dir/src/client_main.cpp.o.d"
+  "/home/tyler/MidSeiersCities-main/src/net_socket.cpp" "CMakeFiles/civ_client.dir/src/net_socket.cpp.o" "gcc" "CMakeFiles/civ_client.dir/src/net_socket.cpp.o.d"
   )
 
 # Targets to which this target links which contain Fortran sources.

@@ -4,7 +4,7 @@
 # compile CXX with /usr/bin/c++
 CXX_DEFINES = 
 
-CXX_INCLUDES = -I/home/tyler/civ_net_server/include
+CXX_INCLUDES = -I/home/tyler/MidSeiersCities-main/include
 
 CXX_FLAGS = -std=c++20
 

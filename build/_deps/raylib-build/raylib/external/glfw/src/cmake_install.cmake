@@ -1,4 +1,4 @@
-# Install script for directory: /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/src
+# Install script for directory: /home/tyler/MidSeiersCities-main/build/_deps/raylib-src/src/external/glfw/src
 
 # Set the install prefix
 if(NOT DEFINED CMAKE_INSTALL_PREFIX)

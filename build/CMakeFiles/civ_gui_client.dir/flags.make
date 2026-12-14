@@ -4,7 +4,7 @@
 # compile CXX with /usr/bin/c++
 CXX_DEFINES = -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP
 
-CXX_INCLUDES = -I/home/tyler/civ_net_server/include -I/home/tyler/civ_net_server/build/_deps/raylib-src/src -I/home/tyler/civ_net_server/build/_deps/raylib-src/src/external/glfw/include
+CXX_INCLUDES = -I/home/tyler/MidSeiersCities-main/include -I/home/tyler/MidSeiersCities-main/build/_deps/raylib-src/src -I/home/tyler/MidSeiersCities-main/build/_deps/raylib-src/src/external/glfw/include
 
 CXX_FLAGS = -std=c++20
 

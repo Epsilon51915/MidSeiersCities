@@ -1,12 +1,12 @@
 _deps/raylib-build/raylib/CMakeFiles/raylib.dir/rtext.c.o: \
- /home/tyler/civ_net_server/build/_deps/raylib-src/src/rtext.c \
+ /home/tyler/MidSeiersCities-main/build/_deps/raylib-src/src/rtext.c \
  /usr/include/stdc-predef.h \
- /home/tyler/civ_net_server/build/_deps/raylib-src/src/raylib.h \
+ /home/tyler/MidSeiersCities-main/build/_deps/raylib-src/src/raylib.h \
  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h \
  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdbool.h \
- /home/tyler/civ_net_server/build/_deps/raylib-src/src/config.h \
- /home/tyler/civ_net_server/build/_deps/raylib-src/src/utils.h \
- /home/tyler/civ_net_server/build/_deps/raylib-src/src/rlgl.h \
+ /home/tyler/MidSeiersCities-main/build/_deps/raylib-src/src/config.h \
+ /home/tyler/MidSeiersCities-main/build/_deps/raylib-src/src/utils.h \
+ /home/tyler/MidSeiersCities-main/build/_deps/raylib-src/src/rlgl.h \
  /usr/include/stdlib.h \
  /usr/include/x86_64-linux-gnu/bits/libc-header-start.h \
  /usr/include/features.h /usr/include/features-time64.h \
@@ -58,7 +58,7 @@ _deps/raylib-build/raylib/CMakeFiles/raylib.dir/rtext.c.o: \
  /usr/include/x86_64-linux-gnu/bits/types/locale_t.h \
  /usr/include/x86_64-linux-gnu/bits/types/__locale_t.h \
  /usr/include/strings.h /usr/include/ctype.h \
- /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/stb_rect_pack.h \
+ /home/tyler/MidSeiersCities-main/build/_deps/raylib-src/src/external/stb_rect_pack.h \
  /usr/include/assert.h /usr/include/math.h \
  /usr/include/x86_64-linux-gnu/bits/math-vector.h \
  /usr/include/x86_64-linux-gnu/bits/libm-simd-decl-stubs.h \
@@ -67,4 +67,4 @@ _deps/raylib-build/raylib/CMakeFiles/raylib.dir/rtext.c.o: \
  /usr/include/x86_64-linux-gnu/bits/fp-fast.h \
  /usr/include/x86_64-linux-gnu/bits/mathcalls-helper-functions.h \
  /usr/include/x86_64-linux-gnu/bits/mathcalls.h \
- /home/tyler/civ_net_server/build/_deps/raylib-src/src/external/stb_truetype.h
+ /home/tyler/MidSeiersCities-main/build/_deps/raylib-src/src/external/stb_truetype.h

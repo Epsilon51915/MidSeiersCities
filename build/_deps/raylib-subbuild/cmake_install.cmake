@@ -1,4 +1,4 @@
-# Install script for directory: /home/tyler/civ_net_server/build/_deps/raylib-subbuild
+# Install script for directory: /home/tyler/MidSeiersCities-main/build/_deps/raylib-subbuild
 
 # Set the install prefix
 if(NOT DEFINED CMAKE_INSTALL_PREFIX)
@@ -45,5 +45,5 @@ endif()
 
 string(REPLACE ";" "\n" CMAKE_INSTALL_MANIFEST_CONTENT
        "${CMAKE_INSTALL_MANIFEST_FILES}")
-file(WRITE "/home/tyler/civ_net_server/build/_deps/raylib-subbuild/${CMAKE_INSTALL_MANIFEST}"
+file(WRITE "/home/tyler/MidSeiersCities-main/build/_deps/raylib-subbuild/${CMAKE_INSTALL_MANIFEST}"
      "${CMAKE_INSTALL_MANIFEST_CONTENT}")

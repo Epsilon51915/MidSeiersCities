@@ -1,11 +1,11 @@
 _deps/raylib-build/raylib/CMakeFiles/raylib.dir/rshapes.c.o: \
- /home/tyler/civ_net_server/build/_deps/raylib-src/src/rshapes.c \
+ /home/tyler/MidSeiersCities-main/build/_deps/raylib-src/src/rshapes.c \
  /usr/include/stdc-predef.h \
- /home/tyler/civ_net_server/build/_deps/raylib-src/src/raylib.h \
+ /home/tyler/MidSeiersCities-main/build/_deps/raylib-src/src/raylib.h \
  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h \
  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdbool.h \
- /home/tyler/civ_net_server/build/_deps/raylib-src/src/config.h \
- /home/tyler/civ_net_server/build/_deps/raylib-src/src/rlgl.h \
+ /home/tyler/MidSeiersCities-main/build/_deps/raylib-src/src/config.h \
+ /home/tyler/MidSeiersCities-main/build/_deps/raylib-src/src/rlgl.h \
  /usr/include/math.h \
  /usr/include/x86_64-linux-gnu/bits/libc-header-start.h \
  /usr/include/features.h /usr/include/features-time64.h \

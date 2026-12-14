@@ -15,7 +15,7 @@ namespace {
 struct ClientUnit {
     uint32_t id, ownerId;
     UnitType type;
-    int32_t x, y, hp, movesLeft;
+    int32_t x, y, hp, movesLeft, buildsLeft;
 };
 
 struct ClientCity {
@@ -24,6 +24,7 @@ struct ClientCity {
     int32_t x, y, pop;
     ProductionType producing;
     int32_t productionStored = 0;
+    int32_t hp = CITY_MAX_HP;
 };
 
 struct ClientPlayer {
@@ -31,6 +32,10 @@ struct ClientPlayer {
     std::string name;
     bool isBot, alive, endedTurn;
     int32_t score, gold, wood, iron, science, culture, buildersBuilt;
+    uint32_t techMask = 0;
+    TechId activeTech = TechId::None;
+    int32_t activeTechProgress = 0;
+    int32_t sciencePerTurn = 0;
 };
 
 struct ClientView {
@@ -49,6 +54,7 @@ struct ClientView {
     std::vector<ResourceType> resources;
     std::vector<bool> developed;
     std::vector<uint32_t> tileOwners;
+    std::vector<BuildingType> buildings;
     std::vector<ClientPlayer> players;
     std::vector<ClientUnit> units;
     std::vector<ClientCity> cities;
@@ -70,12 +76,14 @@ void parseSnapshot(PacketReader& r, ClientView& view) {
     view.resources.resize(nTiles);
     view.developed.resize(nTiles);
     view.tileOwners.resize(nTiles);
+    view.buildings.resize(nTiles);
     for (size_t i = 0; i < nTiles; ++i) {
         view.fog[i] = static_cast<VisibilityState>(r.readU8());
         view.terrain[i] = static_cast<TerrainType>(r.readU8());
         view.resources[i] = static_cast<ResourceType>(r.readU8());
         view.developed[i] = r.readBool();
         view.tileOwners[i] = r.readU32();
+        view.buildings[i] = static_cast<BuildingType>(r.readU8());
     }
 
     uint16_t np = r.readU16();
@@ -93,6 +101,10 @@ void parseSnapshot(PacketReader& r, ClientView& view) {
         view.players[i].science = r.readI32();
         view.players[i].culture = r.readI32();
         view.players[i].buildersBuilt = r.readI32();
+        view.players[i].techMask = r.readU32();
+        view.players[i].activeTech = static_cast<TechId>(r.readU8());
+        view.players[i].activeTechProgress = r.readI32();
+        view.players[i].sciencePerTurn = r.readI32();
     }
 
     uint16_t nu = r.readU16();
@@ -105,6 +117,7 @@ void parseSnapshot(PacketReader& r, ClientView& view) {
         view.units[i].y = r.readI32();
         view.units[i].hp = r.readI32();
         view.units[i].movesLeft = r.readI32();
+        view.units[i].buildsLeft = r.readI32();
     }
 
     uint16_t nc = r.readU16();
@@ -118,17 +131,22 @@ void parseSnapshot(PacketReader& r, ClientView& view) {
         view.cities[i].pop = r.readI32();
         view.cities[i].producing = static_cast<ProductionType>(r.readU8());
         view.cities[i].productionStored = r.readI32();
+        view.cities[i].hp = r.readI32();
     }
 }
 
 char unitGlyph(UnitType t, bool mine) {
     char c = 'W';
     switch (t) {
-        case UnitType::Settler:  c = 'S'; break;
-        case UnitType::Warrior:  c = 'W'; break;
-        case UnitType::Archer:   c = 'A'; break;
-        case UnitType::Defender: c = 'D'; break;
-        case UnitType::Builder:  c = 'B'; break;
+        case UnitType::Settler:     c = 'S'; break;
+        case UnitType::Warrior:     c = 'W'; break;
+        case UnitType::Swordsman:   c = 'M'; break;
+        case UnitType::Archer:      c = 'A'; break;
+        case UnitType::Crossbowman: c = 'X'; break;
+        case UnitType::Defender:    c = 'D'; break;
+        case UnitType::Knight:      c = 'K'; break;
+        case UnitType::Builder:     c = 'B'; break;
+        case UnitType::Constructor: c = 'N'; break;
     }
     return mine ? c : static_cast<char>(c + ('a' - 'A'));
 }
@@ -171,14 +189,20 @@ void printMap(const ClientView& v) {
     for (const auto& u : v.units) {
         if (u.ownerId == v.myId) {
             std::cout << "  #" << u.id << " " << unitTypeName(u.type)
-                      << " at (" << u.x << "," << u.y << ") HP=" << u.hp << " Moves=" << u.movesLeft << "\n";
+                      << " at (" << u.x << "," << u.y << ") HP=" << u.hp
+                      << " Moves=" << u.movesLeft;
+            if (u.type == UnitType::Builder || u.type == UnitType::Constructor) {
+                std::cout << " Builds=" << u.buildsLeft << "/" << BUILDER_MAX_BUILDS;
+            }
+            std::cout << "\n";
         }
     }
     std::cout << "Your Cities:\n";
     for (const auto& c : v.cities) {
         if (c.ownerId == v.myId) {
             std::cout << "  #" << c.id << " " << c.name << " at (" << c.x << "," << c.y
-                      << ") Pop=" << c.pop << " Prod=" << c.productionStored << "/" << productionCost(c.producing)
+                      << ") HP=" << c.hp << "/" << CITY_MAX_HP
+                      << " Pop=" << c.pop << " Prod=" << c.productionStored << "/" << productionCost(c.producing)
                       << " (" << productionName(c.producing) << ")\n";
         }
     }
@@ -297,6 +321,35 @@ int main(int argc, char* argv[]) {
                             w.writeU32(uid); w.writeI32(x); w.writeI32(y);
                             conn.sendBlocking(w.finalize());
                         }
+                    } else if (cmd == "develop") {
+                        uint32_t uid;
+                        if (iss >> uid) {
+                            PacketWriter w(MsgType::DevelopTile);
+                            w.writeU32(uid);
+                            conn.sendBlocking(w.finalize());
+                        }
+                    } else if (cmd == "build") {
+                        uint32_t uid; std::string bname;
+                        if (iss >> uid >> bname) {
+                            BuildingType bt = (bname == "academy") ? BuildingType::Academy : BuildingType::Library;
+                            PacketWriter w(MsgType::ConstructBuilding);
+                            w.writeU32(uid);
+                            w.writeU8(static_cast<uint8_t>(bt));
+                            conn.sendBlocking(w.finalize());
+                        }
+                    } else if (cmd == "tech") {
+                        int tid = 0;
+                        if (iss >> tid) {
+                            PacketWriter w(MsgType::SelectTech);
+                            w.writeU8(static_cast<uint8_t>(tid));
+                            conn.sendBlocking(w.finalize());
+                        } else {
+                            for (uint8_t t = 1; t <= TECH_COUNT; ++t) {
+                                TechId th = static_cast<TechId>(t);
+                                std::cout << "  " << static_cast<int>(t) << ") " << techName(th)
+                                          << " (" << techCost(th) << " Sci) - " << techUnlockDesc(th) << "\n";
+                            }
+                        }
                     } else if (cmd == "prod") {
                         uint32_t cid; std::string item;
                         if (iss >> cid >> item) {
@@ -306,6 +359,10 @@ int main(int argc, char* argv[]) {
                             else if (item == "archer") pt = ProductionType::Archer;
                             else if (item == "defender") pt = ProductionType::Defender;
                             else if (item == "builder") pt = ProductionType::Builder;
+                            else if (item == "constructor") pt = ProductionType::Constructor;
+                            else if (item == "swordsman") pt = ProductionType::Swordsman;
+                            else if (item == "crossbowman") pt = ProductionType::Crossbowman;
+                            else if (item == "knight") pt = ProductionType::Knight;
                             PacketWriter w(MsgType::SetProduction);
                             w.writeU32(cid); w.writeU8(static_cast<uint8_t>(pt));
                             conn.sendBlocking(w.finalize());

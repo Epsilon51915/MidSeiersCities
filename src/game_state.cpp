@@ -35,30 +35,15 @@ Unit makeUnitStats(uint32_t id, uint32_t ownerId, UnitType type, int32_t x, int3
     u.type = type;
     u.x = x;
     u.y = y;
-    u.movesLeft = 2;
-    u.maxMoves = 2;
-    switch (type) {
-        case UnitType::Settler:
-            u.hp = 100; u.maxHp = 100; u.strength = 0;
-            break;
-        case UnitType::Warrior:
-            u.hp = 100; u.maxHp = 100; u.strength = 25;
-            break;
-        case UnitType::Archer:
-            u.hp = 80; u.maxHp = 80; u.strength = 22;
-            break;
-        case UnitType::Defender:
-            u.hp = 140; u.maxHp = 140; u.strength = 18;
-            break;
-        case UnitType::Builder:
-            u.hp = 60; u.maxHp = 60; u.strength = 0;
-            break;
-    }
+    u.maxMoves = unitMaxMoves(type);
+    u.movesLeft = u.maxMoves;
+    u.hp = unitMaxHp(type);
+    u.maxHp = unitMaxHp(type);
+    u.strength = unitBaseStrength(type);
+    if (type == UnitType::Builder) u.buildsLeft = BUILDER_MAX_BUILDS;
+    else if (type == UnitType::Constructor) u.buildsLeft = CONSTRUCTOR_MAX_BUILDS;
+    else u.buildsLeft = 0;
     return u;
-}
-
-int32_t effectiveDefenseStrength(const Unit& def) {
-    return def.strength + (def.type == UnitType::Defender ? 12 : 0);
 }
 
 struct SimState {
@@ -82,6 +67,12 @@ struct SimState {
 
     static int32_t chebyshev(int32_t x1, int32_t y1, int32_t x2, int32_t y2) {
         return std::max(std::abs(x1 - x2), std::abs(y1 - y2));
+    }
+
+    TerrainType knownTerrainAt(int32_t x, int32_t y) const {
+        if (x < 0 || x >= width || y < 0 || y >= height) return TerrainType::Grass;
+        const int32_t idx = tileIndex(x, y);
+        return (fog[idx] == VisibilityState::Unexplored) ? TerrainType::Grass : tiles[idx];
     }
 
     bool isKnownPassable(int32_t x, int32_t y) const {
@@ -189,6 +180,7 @@ void applySimAction(SimState& state, const BotAction& action) {
         c.y = actor->y;
         c.population = 1;
         c.producing = ProductionType::Warrior;
+        c.hp = CITY_MAX_HP;
         state.cities.push_back(c);
 
         uint32_t removeId = actor->id;
@@ -203,53 +195,90 @@ void applySimAction(SimState& state, const BotAction& action) {
         int32_t cost = state.knownMoveCost(action.targetX, action.targetY);
         if (cost <= 0 || actor->movesLeft < cost) return;
         if (state.findUnitAt(action.targetX, action.targetY) != nullptr) return;
+        if (City* city = state.findCityAt(action.targetX, action.targetY)) {
+            if (city->ownerId != actor->ownerId && city->hp > 0) return;
+        }
         actor->x = action.targetX;
         actor->y = action.targetY;
         actor->movesLeft = std::max(0, actor->movesLeft - cost);
 
         if (City* city = state.findCityAt(actor->x, actor->y)) {
-            if (city->ownerId != actor->ownerId && actor->strength > 0) {
+            if (city->ownerId != actor->ownerId && actor->strength > 0 && city->hp <= 0) {
                 city->ownerId = actor->ownerId;
+                city->hp = CITY_MAX_HP / 2;
             }
         }
         return;
     }
 
     if (action.type == BotActionType::Attack) {
-        Unit* def = state.findUnitAt(action.targetX, action.targetY);
-        if (!def || def->ownerId == actor->ownerId || actor->strength <= 0) return;
+        if (actor->strength <= 0) return;
         int32_t dist = SimState::chebyshev(actor->x, actor->y, action.targetX, action.targetY);
         int32_t maxRange = unitAttackRange(actor->type);
         if (dist < 1 || dist > maxRange) return;
 
-        actor->movesLeft = 0;
-        int32_t defStr = effectiveDefenseStrength(*def);
-        int32_t attDmg = std::max(10, 30 + (actor->strength - defStr));
-        int32_t defDmg = (dist == 1 && def->strength > 0) ? std::max(0, 20 + (defStr - actor->strength) / 2) : 0;
-        def->hp -= attDmg;
-        actor->hp -= defDmg;
+        TerrainType attTerrain = state.knownTerrainAt(actor->x, actor->y);
+        TerrainType defTerrain = state.knownTerrainAt(action.targetX, action.targetY);
 
-        uint32_t actorId = actor->id;
-        uint32_t defId = def->id;
-        bool defDied = (def->hp <= 0);
-        bool actorDied = (actor->hp <= 0);
+        if (Unit* def = state.findUnitAt(action.targetX, action.targetY)) {
+            if (def->ownerId == actor->ownerId) return;
+            actor->movesLeft = 0;
+            CombatPreview cp = computeUnitCombat(actor->type, def->type, attTerrain, defTerrain, dist);
+            def->hp -= cp.attackerDeals;
+            actor->hp -= cp.defenderDeals;
 
-        if (defDied && !actorDied && dist == 1) {
-            actor->x = action.targetX;
-            actor->y = action.targetY;
-            if (City* city = state.findCityAt(actor->x, actor->y)) {
-                if (city->ownerId != actor->ownerId) {
-                    city->ownerId = actor->ownerId;
+            uint32_t actorId = actor->id;
+            uint32_t defId = def->id;
+            bool defDied = (def->hp <= 0);
+            bool actorDied = (actor->hp <= 0);
+
+            if (defDied && !actorDied && dist == 1) {
+                City* city = state.findCityAt(action.targetX, action.targetY);
+                if (!city || city->ownerId == actor->ownerId || city->hp <= 0) {
+                    actor->x = action.targetX;
+                    actor->y = action.targetY;
+                    if (city && city->ownerId != actor->ownerId) {
+                        city->ownerId = actor->ownerId;
+                        city->hp = CITY_MAX_HP / 2;
+                    }
                 }
             }
+
+            state.units.erase(
+                std::remove_if(state.units.begin(), state.units.end(),
+                               [actorId, defId, actorDied, defDied](const Unit& u) {
+                                   return (actorDied && u.id == actorId) || (defDied && u.id == defId);
+                               }),
+                state.units.end());
+            return;
         }
 
-        state.units.erase(
-            std::remove_if(state.units.begin(), state.units.end(),
-                           [actorId, defId, actorDied, defDied](const Unit& u) {
-                               return (actorDied && u.id == actorId) || (defDied && u.id == defId);
-                           }),
-            state.units.end());
+        if (City* city = state.findCityAt(action.targetX, action.targetY)) {
+            if (city->ownerId == actor->ownerId) return;
+            actor->movesLeft = 0;
+            CombatPreview cp = computeCityCombat(actor->type, city->population, attTerrain, defTerrain, dist);
+            city->hp -= cp.attackerDeals;
+            actor->hp -= cp.defenderDeals;
+
+            uint32_t actorId = actor->id;
+            bool actorDied = (actor->hp <= 0);
+            if (city->hp <= 0) {
+                if (dist == 1 && !actorDied) {
+                    city->ownerId = actor->ownerId;
+                    city->hp = CITY_MAX_HP / 2;
+                    actor->x = action.targetX;
+                    actor->y = action.targetY;
+                } else {
+                    city->hp = 0;
+                }
+            }
+            if (actorDied) {
+                state.units.erase(
+                    std::remove_if(state.units.begin(), state.units.end(),
+                                   [actorId](const Unit& u) { return u.id == actorId; }),
+                    state.units.end());
+            }
+        }
     }
 }
 
@@ -257,7 +286,7 @@ int32_t evaluateSimState(const SimState& state) {
     int32_t score = state.bonusCulture * 12;
 
     for (const auto& c : state.cities) {
-        int32_t cityVal = 260 + c.population * 35 + state.scoreSettlementSite(c.x, c.y);
+        int32_t cityVal = 200 + c.hp + c.population * 35 + state.scoreSettlementSite(c.x, c.y);
         if (c.ownerId == state.botId) score += cityVal;
         else score -= cityVal;
     }
@@ -265,9 +294,14 @@ int32_t evaluateSimState(const SimState& state) {
     for (const auto& u : state.units) {
         const bool isFriendly = (u.ownerId == state.botId);
         int32_t baseVal = 120;
-        if (u.type == UnitType::Warrior) baseVal = 140;
+        if (u.type == UnitType::Builder) baseVal = 110;
+        else if (u.type == UnitType::Constructor) baseVal = 115;
+        else if (u.type == UnitType::Warrior) baseVal = 140;
         else if (u.type == UnitType::Archer) baseVal = 150;
         else if (u.type == UnitType::Defender) baseVal = 155;
+        else if (u.type == UnitType::Swordsman) baseVal = 185;
+        else if (u.type == UnitType::Crossbowman) baseVal = 190;
+        else if (u.type == UnitType::Knight) baseVal = 210;
         int32_t unitVal = baseVal + u.hp * 2;
 
         if (isFriendly && u.hp < u.maxHp) {
@@ -337,6 +371,10 @@ std::vector<BotAction> generateUnitActions(const SimState& state, uint32_t unitI
                     if (target->ownerId != u->ownerId) {
                         actions.push_back({BotActionType::Attack, u->id, nx, ny});
                     }
+                } else if (const City* city = state.findCityAt(nx, ny)) {
+                    if (city->ownerId != u->ownerId) {
+                        actions.push_back({BotActionType::Attack, u->id, nx, ny});
+                    }
                 }
             }
         }
@@ -357,6 +395,9 @@ std::vector<BotAction> generateUnitActions(const SimState& state, uint32_t unitI
         int32_t cost = state.knownMoveCost(nx, ny);
         if (cost <= 0 || u->movesLeft < cost) continue;
         if (state.findUnitAt(nx, ny) != nullptr) continue;
+        if (const City* city = state.findCityAt(nx, ny)) {
+            if (city->ownerId != u->ownerId && city->hp > 0) continue;
+        }
         actions.push_back({BotActionType::Move, u->id, nx, ny});
     }
 
@@ -444,6 +485,8 @@ void GameWorld::generateMap() {
     resources_.assign(static_cast<size_t>(width_ * height_), ResourceType::None);
     tileDevOwner_.assign(static_cast<size_t>(width_ * height_), 0);
     tileOwner_.assign(static_cast<size_t>(width_ * height_), 0);
+    tileBuildings_.assign(static_cast<size_t>(width_ * height_), BuildingType::None);
+    tileBuildingOwner_.assign(static_cast<size_t>(width_ * height_), 0);
 
     auto hash2d = [&](int32_t ix, int32_t iy, uint32_t salt) -> double {
         uint32_t h = static_cast<uint32_t>(ix) * 374761393u
@@ -521,6 +564,62 @@ void GameWorld::generateMap() {
     }
 }
 
+bool GameWorld::allPositionsReachable(const std::vector<GridPos>& starts) const {
+    if (starts.size() <= 1) return true;
+    const size_t nTiles = static_cast<size_t>(width_ * height_);
+    std::vector<bool> visited(nTiles, false);
+    std::queue<GridPos> q;
+
+    if (!isPassable(starts[0].x, starts[0].y)) return false;
+    visited[static_cast<size_t>(tileIndex(starts[0].x, starts[0].y))] = true;
+    q.push(starts[0]);
+
+    while (!q.empty()) {
+        GridPos cur = q.front();
+        q.pop();
+        for (int32_t dy = -1; dy <= 1; ++dy) {
+            for (int32_t dx = -1; dx <= 1; ++dx) {
+                if (dx == 0 && dy == 0) continue;
+                int32_t nx = cur.x + dx;
+                int32_t ny = cur.y + dy;
+                if (!isPassable(nx, ny)) continue;
+                size_t nIdx = static_cast<size_t>(tileIndex(nx, ny));
+                if (!visited[nIdx]) {
+                    visited[nIdx] = true;
+                    q.push({nx, ny});
+                }
+            }
+        }
+    }
+
+    for (size_t i = 1; i < starts.size(); ++i) {
+        if (!isPassable(starts[i].x, starts[i].y)) return false;
+        if (!visited[static_cast<size_t>(tileIndex(starts[i].x, starts[i].y))]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void GameWorld::carvePassableCorridor(GridPos from, GridPos to) {
+    int32_t cx = from.x;
+    int32_t cy = from.y;
+    int32_t safety = (width_ + height_) * 4;
+    while ((cx != to.x || cy != to.y) && safety-- > 0) {
+        if (!isPassable(cx, cy)) {
+            tiles_[tileIndex(cx, cy)] = TerrainType::Plains;
+        }
+        // Step one tile closer in x and/or y
+        if (cx < to.x) ++cx;
+        else if (cx > to.x) --cx;
+        if (cy < to.y) ++cy;
+        else if (cy > to.y) --cy;
+    }
+    if (!isPassable(to.x, to.y)) {
+        tiles_[tileIndex(to.x, to.y)] = TerrainType::Plains;
+    }
+}
+
 uint32_t GameWorld::addPlayer(const std::string& name, bool isBot, uint32_t token) {
     PlayerState p;
     p.id = static_cast<uint32_t>(players_.size() + 1);
@@ -540,42 +639,66 @@ void GameWorld::startGame() {
     activePlayerId_ = players_.front().id;
 
     const size_t n = players_.size();
+    std::vector<GridPos> starts(n);
     for (size_t i = 0; i < n; ++i) {
         double angle = (2.0 * 3.14159265358979 * static_cast<double>(i)) / static_cast<double>(n);
         int32_t cx = static_cast<int32_t>((width_ / 2.0) + (width_ * 0.30) * std::cos(angle));
         int32_t cy = static_cast<int32_t>((height_ / 2.0) + (height_ * 0.38) * std::sin(angle));
-        cx = std::clamp(cx, 1, width_ - 2);
-        cy = std::clamp(cy, 1, height_ - 2);
+        starts[i] = {std::clamp(cx, 1, width_ - 2), std::clamp(cy, 1, height_ - 2)};
+    }
 
-        // Ensure a passable starting cluster so units are never marooned
-        for (int32_t sy = -1; sy <= 1; ++sy) {
-            for (int32_t sx = -1; sx <= 1; ++sx) {
-                int32_t px = std::clamp(cx + sx, 0, width_ - 1);
-                int32_t py = std::clamp(cy + sy, 0, height_ - 1);
-                if (terrainMoveCost(tiles_[tileIndex(px, py)]) <= 0) {
-                    tiles_[tileIndex(px, py)] = TerrainType::Grass;
+    auto prepareStartingClusters = [&]() {
+        for (size_t i = 0; i < n; ++i) {
+            int32_t cx = starts[i].x;
+            int32_t cy = starts[i].y;
+            for (int32_t sy = -1; sy <= 1; ++sy) {
+                for (int32_t sx = -1; sx <= 1; ++sx) {
+                    int32_t px = std::clamp(cx + sx, 0, width_ - 1);
+                    int32_t py = std::clamp(cy + sy, 0, height_ - 1);
+                    if (terrainMoveCost(tiles_[tileIndex(px, py)]) <= 0) {
+                        tiles_[tileIndex(px, py)] = TerrainType::Grass;
+                    }
                 }
             }
-        }
-        tiles_[tileIndex(cx, cy)] = TerrainType::Grass;
-        resources_[tileIndex(cx, cy)] = ResourceType::None;
-        int32_t wx = std::clamp(cx + 1, 0, width_ - 1);
-        tiles_[tileIndex(wx, cy)] = TerrainType::Plains;
-        resources_[tileIndex(wx, cy)] = ResourceType::None;
+            tiles_[tileIndex(cx, cy)] = TerrainType::Grass;
+            resources_[tileIndex(cx, cy)] = ResourceType::None;
+            int32_t wx = std::clamp(cx + 1, 0, width_ - 1);
+            tiles_[tileIndex(wx, cy)] = TerrainType::Plains;
+            resources_[tileIndex(wx, cy)] = ResourceType::None;
 
-        // Guarantee 1 nearby Forest (Wood) and 1 nearby Hills (Iron) within 2 tiles
-        int32_t fx = std::clamp(cx - 1, 0, width_ - 1);
-        int32_t fy = std::clamp(cy - 1, 0, height_ - 1);
-        if ((fx != cx || fy != cy) && (fx != wx || fy != cy)) {
-            tiles_[tileIndex(fx, fy)] = TerrainType::Forest;
-            resources_[tileIndex(fx, fy)] = ResourceType::Wood;
+            int32_t fx = std::clamp(cx - 1, 0, width_ - 1);
+            int32_t fy = std::clamp(cy - 1, 0, height_ - 1);
+            if ((fx != cx || fy != cy) && (fx != wx || fy != cy)) {
+                tiles_[tileIndex(fx, fy)] = TerrainType::Forest;
+                resources_[tileIndex(fx, fy)] = ResourceType::Wood;
+            }
+            int32_t ix = std::clamp(cx, 0, width_ - 1);
+            int32_t iy = std::clamp(cy + 1, 0, height_ - 1);
+            if ((ix != cx || iy != cy) && (ix != wx || iy != cy)) {
+                tiles_[tileIndex(ix, iy)] = TerrainType::Hills;
+                resources_[tileIndex(ix, iy)] = ResourceType::Iron;
+            }
         }
-        int32_t ix = std::clamp(cx, 0, width_ - 1);
-        int32_t iy = std::clamp(cy + 1, 0, height_ - 1);
-        if ((ix != cx || iy != cy) && (ix != wx || iy != cy)) {
-            tiles_[tileIndex(ix, iy)] = TerrainType::Hills;
-            resources_[tileIndex(ix, iy)] = ResourceType::Iron;
+    };
+
+    // Ensure every player can reach every other player (no mountain traps or isolated islands)
+    prepareStartingClusters();
+    constexpr int kMaxRegenAttempts = 12;
+    for (int attempt = 0; attempt < kMaxRegenAttempts && !allPositionsReachable(starts); ++attempt) {
+        seed_ += 101u;
+        generateMap();
+        prepareStartingClusters();
+    }
+    if (!allPositionsReachable(starts)) {
+        for (size_t i = 1; i < n; ++i) {
+            carvePassableCorridor(starts[0], starts[i]);
         }
+    }
+
+    for (size_t i = 0; i < n; ++i) {
+        int32_t cx = starts[i].x;
+        int32_t cy = starts[i].y;
+        int32_t wx = std::clamp(cx + 1, 0, width_ - 1);
 
         Unit settler = makeUnitStats(nextUnitId_++, players_[i].id, UnitType::Settler, cx, cy);
         units_[settler.id] = settler;
@@ -585,6 +708,19 @@ void GameWorld::startGame() {
 
         updateVisibility(players_[i].id);
     }
+}
+
+std::vector<AttackAnimEvent> GameWorld::takePendingAttackEvents() {
+    std::vector<AttackAnimEvent> out;
+    out.swap(pendingAttackEvents_);
+    return out;
+}
+
+bool GameWorld::isTileVisibleTo(uint32_t playerId, int32_t x, int32_t y) const {
+    if (x < 0 || x >= width_ || y < 0 || y >= height_) return false;
+    const PlayerState* p = findPlayer(playerId);
+    if (!p) return false;
+    return p->fog[static_cast<size_t>(tileIndex(x, y))] == VisibilityState::Visible;
 }
 
 PlayerState* GameWorld::findPlayer(uint32_t id) {
@@ -665,7 +801,12 @@ void GameWorld::recomputeTileOwnership() {
                     }
                 }
             }
-            tileOwner_[tileIndex(x, y)] = bestOwner;
+            int32_t idx = tileIndex(x, y);
+            tileOwner_[idx] = bestOwner;
+            if (bestOwner != 0) {
+                if (tileDevOwner_[idx] != 0) tileDevOwner_[idx] = bestOwner;
+                if (tileBuildingOwner_[idx] != 0) tileBuildingOwner_[idx] = bestOwner;
+            }
         }
     }
 }
@@ -733,15 +874,25 @@ CommandResult GameWorld::moveUnit(uint32_t playerId, uint32_t unitId, int32_t tx
         return {false, "Tile occupied by enemy unit (use attack command)", {}};
     }
 
+    if (City* city = findCityAt(tx, ty)) {
+        if (city->ownerId != playerId && city->hp > 0) {
+            return {false, "Enemy city still has " + std::to_string(city->hp) + " HP (attack to siege it)", {}};
+        }
+        if (city->ownerId != playerId && u.strength <= 0) {
+            return {false, "Civilian units cannot capture enemy cities", {}};
+        }
+    }
+
     u.x = tx;
     u.y = ty;
     u.movesLeft -= cost;
 
     std::vector<std::string> events;
     if (City* city = findCityAt(tx, ty)) {
-        if (city->ownerId != playerId && u.strength > 0) {
+        if (city->ownerId != playerId && u.strength > 0 && city->hp <= 0) {
             uint32_t oldOwner = city->ownerId;
             city->ownerId = playerId;
+            city->hp = CITY_MAX_HP / 2;
             std::ostringstream oss;
             oss << findPlayer(playerId)->name << " captured " << city->name << " from " << findPlayer(oldOwner)->name << "!";
             events.push_back(oss.str());
@@ -781,6 +932,7 @@ CommandResult GameWorld::foundCity(uint32_t playerId, uint32_t unitId, const std
     city.y = u.y;
     city.population = 1;
     city.producing = ProductionType::Warrior;
+    city.hp = CITY_MAX_HP;
     cities_[city.id] = city;
     if (resources_[tileIndex(u.x, u.y)] != ResourceType::None) {
         tileDevOwner_[tileIndex(u.x, u.y)] = playerId;
@@ -806,6 +958,7 @@ CommandResult GameWorld::developTile(uint32_t playerId, uint32_t unitId) {
     if (u.ownerId != playerId) return {false, "You do not own this unit", {}};
     if (u.type != UnitType::Builder) return {false, "Only Builders can build resource harvesters", {}};
     if (u.movesLeft <= 0) return {false, "No movement points left to develop tile", {}};
+    if (u.buildsLeft <= 0) return {false, "Builder has no builds remaining", {}};
 
     int32_t idx = tileIndex(u.x, u.y);
     if (tileOwner_[idx] != playerId) {
@@ -815,16 +968,106 @@ CommandResult GameWorld::developTile(uint32_t playerId, uint32_t unitId) {
     if (res == ResourceType::None) {
         return {false, "No Wood or Iron resource on this tile", {}};
     }
+    const PlayerState* owner = findPlayer(playerId);
+    if (!owner) return {false, "Player not found", {}};
+    if (res == ResourceType::Wood && !hasTechInMask(owner->techMask, TechId::Woodworking)) {
+        return {false, "Requires Woodworking tech to harvest Wood", {}};
+    }
+    if (res == ResourceType::Iron && !hasTechInMask(owner->techMask, TechId::Mining)) {
+        return {false, "Requires Mining tech to harvest Iron", {}};
+    }
     if (tileDevOwner_[idx] == playerId) {
         return {false, "You have already developed this tile", {}};
     }
 
+    int32_t bx = u.x;
+    int32_t by = u.y;
     tileDevOwner_[idx] = playerId;
     u.movesLeft = 0;
+    u.buildsLeft -= 1;
+
+    bool expended = (u.buildsLeft <= 0);
+    if (expended) {
+        units_.erase(it);
+        updateVisibility(playerId);
+    }
+
     std::string impName = (res == ResourceType::Wood) ? "Lumber Camp (+2 Wood/turn)" : "Iron Mine (+2 Iron/turn)";
     std::ostringstream oss;
-    oss << findPlayer(playerId)->name << " built a " << impName << " at (" << u.x << "," << u.y << ").";
+    oss << findPlayer(playerId)->name << " built a " << impName << " at (" << bx << "," << by << ")"
+        << (expended ? " (Builder expended)." : ".");
     return {true, "Built " + impName, {oss.str()}};
+}
+
+CommandResult GameWorld::constructBuilding(uint32_t playerId, uint32_t unitId, BuildingType btype) {
+    if (!started_ || gameOver_) return {false, "Game is not active", {}};
+    if (turnMode_ == TurnMode::Sequential && activePlayerId_ != playerId) {
+        return {false, "Not your turn", {}};
+    }
+    auto it = units_.find(unitId);
+    if (it == units_.end()) return {false, "Unit not found", {}};
+    Unit& u = it->second;
+    if (u.ownerId != playerId) return {false, "You do not own this unit", {}};
+    if (u.type != UnitType::Constructor) return {false, "Only Constructors can construct buildings", {}};
+    if (u.movesLeft <= 0) return {false, "No movement points left to construct building", {}};
+    if (u.buildsLeft <= 0) return {false, "Constructor has no builds remaining", {}};
+    if (btype != BuildingType::Library && btype != BuildingType::Academy) {
+        return {false, "Invalid building type", {}};
+    }
+
+    const PlayerState* owner = findPlayer(playerId);
+    if (!owner) return {false, "Player not found", {}};
+    if (btype == BuildingType::Academy && !hasTechInMask(owner->techMask, TechId::Scholarship)) {
+        return {false, "Requires Scholarship tech to construct an Academy", {}};
+    }
+
+    int32_t idx = tileIndex(u.x, u.y);
+    if (tileOwner_[idx] != playerId) {
+        return {false, "Tile must be within your city borders to construct a building", {}};
+    }
+    if (findCityAt(u.x, u.y) != nullptr) {
+        return {false, "Cannot construct a science building on a city center", {}};
+    }
+    if (tileBuildings_[idx] != BuildingType::None) {
+        return {false, "This tile already has a building", {}};
+    }
+
+    int32_t bx = u.x;
+    int32_t by = u.y;
+    tileBuildings_[idx] = btype;
+    tileBuildingOwner_[idx] = playerId;
+    u.movesLeft = 0;
+    u.buildsLeft -= 1;
+
+    bool expended = (u.buildsLeft <= 0);
+    if (expended) {
+        units_.erase(it);
+        updateVisibility(playerId);
+    }
+
+    std::string bDesc = std::string(buildingName(btype)) + " (+" + std::to_string(buildingScienceYield(btype)) + " Sci/turn)";
+    std::ostringstream oss;
+    oss << owner->name << " constructed a " << bDesc << " at (" << bx << "," << by << ")"
+        << (expended ? " (Constructor expended)." : ".");
+    return {true, "Constructed " + bDesc, {oss.str()}};
+}
+
+CommandResult GameWorld::selectTech(uint32_t playerId, TechId tech) {
+    if (!started_ || gameOver_) return {false, "Game is not active", {}};
+    PlayerState* p = findPlayer(playerId);
+    if (!p) return {false, "Player not found", {}};
+    if (hasTechInMask(p->techMask, tech) && tech != TechId::None) {
+        return {false, std::string(techName(tech)) + " is already researched", {}};
+    }
+    if (!canResearchTech(p->techMask, tech)) {
+        TechId req = techPrereq(tech);
+        if (req != TechId::None) {
+            return {false, std::string("Requires ") + techName(req) + " first", {}};
+        }
+        return {false, "Invalid technology selection", {}};
+    }
+    p->activeTech = tech;
+    return {true, std::string("Now researching ") + techName(tech), {}};
 }
 
 CommandResult GameWorld::attackUnit(uint32_t playerId, uint32_t attackerId, int32_t tx, int32_t ty) {
@@ -845,50 +1088,108 @@ CommandResult GameWorld::attackUnit(uint32_t playerId, uint32_t attackerId, int3
         return {false, maxRange > 1 ? "Target out of range (max range 2)" : "Target must be adjacent", {}};
     }
 
+    const int32_t fromX = att.x;
+    const int32_t fromY = att.y;
+    const UnitType attType = att.type;
+    const TerrainType attTerrain = tiles_[tileIndex(fromX, fromY)];
+    const TerrainType defTerrain = tiles_[tileIndex(tx, ty)];
+
+    // 1. Check for an enemy unit on the target tile first
     Unit* def = findUnitAt(tx, ty);
-    if (!def || def->ownerId == playerId) return {false, "No enemy unit at target tile", {}};
+    if (def && def->ownerId != playerId) {
+        att.movesLeft = 0;
+        CombatPreview cp = computeUnitCombat(att.type, def->type, attTerrain, defTerrain, dist);
+        def->hp -= cp.attackerDeals;
+        att.hp -= cp.defenderDeals;
 
-    att.movesLeft = 0;
-    int32_t defStr = effectiveDefenseStrength(*def);
-    int32_t attDmg = std::max(10, 30 + (att.strength - defStr));
-    int32_t defDmg = (dist == 1 && def->strength > 0) ? std::max(0, 20 + (defStr - att.strength) / 2) : 0;
+        pendingAttackEvents_.push_back({
+            attackerId, playerId, attType, fromX, fromY, tx, ty,
+            (attType == UnitType::Archer || dist > 1), cp.attackerDeals
+        });
 
-    def->hp -= attDmg;
-    att.hp -= defDmg;
+        std::vector<std::string> events;
+        std::ostringstream oss;
+        oss << findPlayer(playerId)->name << "'s " << unitTypeName(attType)
+            << (dist == 2 ? " fired at " : " attacked ")
+            << findPlayer(def->ownerId)->name << " at (" << tx << "," << ty << ") dealing "
+            << cp.attackerDeals << " dmg.";
+        events.push_back(oss.str());
 
-    std::vector<std::string> events;
-    std::ostringstream oss;
-    oss << findPlayer(playerId)->name << "'s " << unitTypeName(att.type)
-        << (dist == 2 ? " fired at " : " attacked ")
-        << findPlayer(def->ownerId)->name << " at (" << tx << "," << ty << ") dealing " << attDmg << " dmg.";
-    events.push_back(oss.str());
-
-    uint32_t defOwner = def->ownerId;
-    uint32_t defId = def->id;
-    if (def->hp <= 0) {
-        units_.erase(defId);
-        events.push_back("Enemy unit destroyed!");
-        if (att.hp > 0 && dist == 1) {
-            att.x = tx;
-            att.y = ty;
-            if (City* city = findCityAt(tx, ty)) {
-                if (city->ownerId != playerId) {
-                    city->ownerId = playerId;
-                    recomputeTileOwnership();
-                    events.push_back(findPlayer(playerId)->name + " captured " + city->name + "!");
+        uint32_t defOwner = def->ownerId;
+        uint32_t defId = def->id;
+        if (def->hp <= 0) {
+            units_.erase(defId);
+            events.push_back("Enemy unit destroyed!");
+            if (att.hp > 0 && dist == 1) {
+                City* city = findCityAt(tx, ty);
+                if (!city || city->ownerId == playerId || city->hp <= 0) {
+                    att.x = tx;
+                    att.y = ty;
+                    if (city && city->ownerId != playerId) {
+                        city->ownerId = playerId;
+                        city->hp = CITY_MAX_HP / 2;
+                        recomputeTileOwnership();
+                        events.push_back(findPlayer(playerId)->name + " captured " + city->name + "!");
+                    }
                 }
             }
         }
-    }
-    if (att.hp <= 0) {
-        units_.erase(attackerId);
-        events.push_back("Attacking unit was lost in combat!");
+        if (att.hp <= 0) {
+            units_.erase(attackerId);
+            events.push_back("Attacking unit was lost in combat!");
+        }
+
+        updateVisibility(playerId);
+        updateVisibility(defOwner);
+        checkVictoryConditions();
+        return {true, "Combat resolved", std::move(events)};
     }
 
-    updateVisibility(playerId);
-    updateVisibility(defOwner);
-    checkVictoryConditions();
-    return {true, "Combat resolved", std::move(events)};
+    // 2. Otherwise check for an enemy city to siege
+    City* city = findCityAt(tx, ty);
+    if (city && city->ownerId != playerId) {
+        att.movesLeft = 0;
+        uint32_t oldOwner = city->ownerId;
+        CombatPreview cp = computeCityCombat(att.type, city->population, attTerrain, defTerrain, dist);
+        city->hp -= cp.attackerDeals;
+        att.hp -= cp.defenderDeals;
+
+        pendingAttackEvents_.push_back({
+            attackerId, playerId, attType, fromX, fromY, tx, ty,
+            (attType == UnitType::Archer || dist > 1), cp.attackerDeals
+        });
+
+        std::vector<std::string> events;
+        std::ostringstream oss;
+        oss << findPlayer(playerId)->name << "'s " << unitTypeName(attType)
+            << " besieged " << city->name << " dealing " << cp.attackerDeals << " dmg.";
+        events.push_back(oss.str());
+
+        if (city->hp <= 0) {
+            if (dist == 1 && att.hp > 0) {
+                city->ownerId = playerId;
+                city->hp = CITY_MAX_HP / 2;
+                att.x = tx;
+                att.y = ty;
+                recomputeTileOwnership();
+                events.push_back(findPlayer(playerId)->name + " captured " + city->name + "!");
+            } else {
+                city->hp = 0;
+                events.push_back(city->name + "'s defenses fell! Move a melee unit in to capture.");
+            }
+        }
+        if (att.hp <= 0) {
+            units_.erase(attackerId);
+            events.push_back("Attacking unit was lost in siege!");
+        }
+
+        updateVisibility(playerId);
+        updateVisibility(oldOwner);
+        checkVictoryConditions();
+        return {true, "City siege resolved", std::move(events)};
+    }
+
+    return {false, "No enemy unit or city at target tile", {}};
 }
 
 CommandResult GameWorld::setProduction(uint32_t playerId, uint32_t cityId, ProductionType prod) {
@@ -896,6 +1197,11 @@ CommandResult GameWorld::setProduction(uint32_t playerId, uint32_t cityId, Produ
     auto it = cities_.find(cityId);
     if (it == cities_.end()) return {false, "City not found", {}};
     if (it->second.ownerId != playerId) return {false, "You do not own this city", {}};
+    const PlayerState* owner = findPlayer(playerId);
+    TechId req = productionRequiredTech(prod);
+    if (req != TechId::None && (!owner || !hasTechInMask(owner->techMask, req))) {
+        return {false, std::string("Requires ") + techName(req) + " tech", {}};
+    }
     it->second.producing = prod;
     return {true, std::string("Production set to ") + productionName(prod), {}};
 }
@@ -945,6 +1251,79 @@ CommandResult GameWorld::endTurn(uint32_t playerId, bool& outTurnAdvanced) {
     return {true, "Turn ended", std::move(events)};
 }
 
+int32_t GameWorld::computeSciencePerTurn(uint32_t playerId) const {
+    int32_t total = 0;
+    for (const auto& [cid, c] : cities_) {
+        if (c.ownerId == playerId) {
+            total += 2 + c.population;
+        }
+    }
+    for (int32_t i = 0; i < width_ * height_; ++i) {
+        if (tileBuildingOwner_[i] == playerId) {
+            total += buildingScienceYield(tileBuildings_[i]);
+        }
+    }
+    return total;
+}
+
+TechId GameWorld::pickNextAvailableTech(const PlayerState& p) const {
+    for (uint8_t t = 1; t <= TECH_COUNT; ++t) {
+        TechId tid = static_cast<TechId>(t);
+        if (canResearchTech(p.techMask, tid)) {
+            return tid;
+        }
+    }
+    return TechId::None;
+}
+
+void GameWorld::applyTechCompletion(PlayerState& owner, TechId tech, std::vector<std::string>& outEvents) {
+    if (tech == TechId::None || hasTechInMask(owner.techMask, tech)) return;
+    owner.techMask |= (1u << static_cast<uint8_t>(tech));
+    outEvents.push_back(owner.name + " researched " + techName(tech) + " (" + techUnlockDesc(tech) + ")!");
+
+    auto upgradeUnits = [&](UnitType fromType, UnitType toType) {
+        int32_t count = 0;
+        int32_t oldMax = unitMaxHp(fromType);
+        int32_t newMax = unitMaxHp(toType);
+        for (auto& [uid, u] : units_) {
+            if (u.ownerId == owner.id && u.type == fromType) {
+                u.type = toType;
+                u.maxHp = newMax;
+                u.hp = std::max<int32_t>(1, (u.hp * newMax) / std::max<int32_t>(1, oldMax));
+                u.strength = unitBaseStrength(toType);
+                u.maxMoves = unitMaxMoves(toType);
+                u.movesLeft = std::min(u.maxMoves, u.movesLeft);
+                ++count;
+            }
+        }
+        if (count > 0) {
+            outEvents.push_back(owner.name + "'s " + std::to_string(count) + " " +
+                                unitTypeName(fromType) + "(s) upgraded to " + unitTypeName(toType) + "!");
+        }
+    };
+
+    auto upgradeCityProduction = [&](ProductionType fromProd, ProductionType toProd) {
+        for (auto& [cid, c] : cities_) {
+            if (c.ownerId == owner.id && c.producing == fromProd) {
+                c.producing = toProd;
+            }
+        }
+    };
+
+    if (tech == TechId::Swordsmanship) {
+        upgradeUnits(UnitType::Warrior, UnitType::Swordsman);
+        upgradeCityProduction(ProductionType::Warrior, ProductionType::Swordsman);
+    } else if (tech == TechId::Fletching) {
+        upgradeUnits(UnitType::Archer, UnitType::Crossbowman);
+        upgradeCityProduction(ProductionType::Archer, ProductionType::Crossbowman);
+    } else if (tech == TechId::BastionCraft) {
+        upgradeUnits(UnitType::Defender, UnitType::Knight);
+        upgradeCityProduction(ProductionType::Defender, ProductionType::Knight);
+    }
+
+    owner.activeTech = pickNextAvailableTech(owner);
+}
+
 void GameWorld::advanceFullTurn(std::vector<std::string>& outEvents) {
     turn_ += 1;
     for (auto& p : players_) {
@@ -960,18 +1339,49 @@ void GameWorld::advanceFullTurn(std::vector<std::string>& outEvents) {
         }
     }
 
-    // Collect resources from developed Wood & Iron tiles
+    // Collect resources from developed Wood & Iron tiles and science buildings
     for (int32_t i = 0; i < width_ * height_; ++i) {
         uint32_t devOwner = tileDevOwner_[i];
-        if (devOwner == 0) continue;
-        PlayerState* owner = findPlayer(devOwner);
-        if (!owner || !owner->alive) continue;
-        if (resources_[i] == ResourceType::Wood) {
-            owner->wood += 2;
-            owner->gold += 1;
-        } else if (resources_[i] == ResourceType::Iron) {
-            owner->iron += 2;
-            owner->gold += 1;
+        if (devOwner != 0) {
+            PlayerState* owner = findPlayer(devOwner);
+            if (owner && owner->alive) {
+                if (resources_[i] == ResourceType::Wood) {
+                    owner->wood += 2;
+                    owner->gold += 1;
+                } else if (resources_[i] == ResourceType::Iron) {
+                    owner->iron += 2;
+                    owner->gold += 1;
+                }
+            }
+        }
+        uint32_t bOwner = tileBuildingOwner_[i];
+        if (bOwner != 0 && tileBuildings_[i] != BuildingType::None) {
+            PlayerState* owner = findPlayer(bOwner);
+            if (owner && owner->alive) {
+                if (tileBuildings_[i] == BuildingType::Library) {
+                    owner->gold += 1;
+                } else if (tileBuildings_[i] == BuildingType::Academy) {
+                    owner->culture += 1;
+                }
+            }
+        }
+    }
+
+    // Advance science & tech research for each alive player
+    for (auto& p : players_) {
+        if (!p.alive) continue;
+        int32_t sciGain = computeSciencePerTurn(p.id);
+        p.science += sciGain;
+        if (p.activeTech == TechId::None) {
+            p.activeTech = pickNextAvailableTech(p);
+        }
+        if (p.activeTech != TechId::None && sciGain > 0) {
+            size_t tIdx = static_cast<size_t>(p.activeTech);
+            p.techProgress[tIdx] += sciGain;
+            if (p.techProgress[tIdx] >= techCost(p.activeTech)) {
+                p.techProgress[tIdx] = techCost(p.activeTech);
+                applyTechCompletion(p, p.activeTech, outEvents);
+            }
         }
     }
 
@@ -979,10 +1389,13 @@ void GameWorld::advanceFullTurn(std::vector<std::string>& outEvents) {
         PlayerState* owner = findPlayer(c.ownerId);
         if (!owner) continue;
 
+        if (c.hp < CITY_MAX_HP) {
+            c.hp = std::min(CITY_MAX_HP, c.hp + 10);
+        }
+
         c.food += 2 + c.population;
         c.production += 3 + c.population * 2;
         owner->gold += 3 + c.population;
-        owner->science += 2 + c.population;
         owner->culture += 1;
 
         if (c.food >= 10 * c.population) {
@@ -1025,7 +1438,11 @@ void GameWorld::advanceFullTurn(std::vector<std::string>& outEvents) {
                     UnitType spawnType = UnitType::Warrior;
                     if (c.producing == ProductionType::Settler) spawnType = UnitType::Settler;
                     else if (c.producing == ProductionType::Archer) spawnType = UnitType::Archer;
+                    else if (c.producing == ProductionType::Crossbowman) spawnType = UnitType::Crossbowman;
+                    else if (c.producing == ProductionType::Swordsman) spawnType = UnitType::Swordsman;
                     else if (c.producing == ProductionType::Defender) spawnType = UnitType::Defender;
+                    else if (c.producing == ProductionType::Knight) spawnType = UnitType::Knight;
+                    else if (c.producing == ProductionType::Constructor) spawnType = UnitType::Constructor;
                     else if (c.producing == ProductionType::Builder) {
                         spawnType = UnitType::Builder;
                         owner->buildersBuilt += 1;
@@ -1120,11 +1537,13 @@ std::vector<uint8_t> GameWorld::serializeSnapshotFor(uint32_t viewerPlayerId) co
             w.writeU8(0);
             w.writeBool(false);
             w.writeU32(0);
+            w.writeU8(0);
         } else {
             w.writeU8(static_cast<uint8_t>(tiles_[i]));
             w.writeU8(static_cast<uint8_t>(resources_[i]));
             w.writeBool(tileDevOwner_[i] != 0);
             w.writeU32(tileOwner_[i]);
+            w.writeU8(static_cast<uint8_t>(tileBuildings_[i]));
         }
     }
 
@@ -1142,6 +1561,13 @@ std::vector<uint8_t> GameWorld::serializeSnapshotFor(uint32_t viewerPlayerId) co
         w.writeI32(p.id == viewerPlayerId ? p.science : 0);
         w.writeI32(p.id == viewerPlayerId ? p.culture : 0);
         w.writeI32(p.id == viewerPlayerId ? p.buildersBuilt : 0);
+        w.writeU32(p.id == viewerPlayerId ? p.techMask : 0);
+        w.writeU8(p.id == viewerPlayerId ? static_cast<uint8_t>(p.activeTech) : 0);
+        int32_t actProg = (p.id == viewerPlayerId && p.activeTech != TechId::None)
+            ? p.techProgress[static_cast<size_t>(p.activeTech)]
+            : 0;
+        w.writeI32(actProg);
+        w.writeI32(p.id == viewerPlayerId ? computeSciencePerTurn(p.id) : 0);
     }
 
     std::vector<const Unit*> visibleUnits;
@@ -1159,6 +1585,7 @@ std::vector<uint8_t> GameWorld::serializeSnapshotFor(uint32_t viewerPlayerId) co
         w.writeI32(u->y);
         w.writeI32(u->hp);
         w.writeI32(u->movesLeft);
+        w.writeI32(u->buildsLeft);
     }
 
     std::vector<const City*> visibleCities;
@@ -1177,6 +1604,7 @@ std::vector<uint8_t> GameWorld::serializeSnapshotFor(uint32_t viewerPlayerId) co
         w.writeI32(c->population);
         w.writeU8(c->ownerId == viewerPlayerId ? static_cast<uint8_t>(c->producing) : 0);
         w.writeI32(c->ownerId == viewerPlayerId ? c->production : 0);
+        w.writeI32(c->hp);
     }
 
     return w.finalize();
@@ -1196,6 +1624,11 @@ bool GameWorld::isTileTraversableForBot(const PlayerState& bot, uint32_t movingU
         if (occ->id == movingUnitId) return true;
         if (occ->ownerId == bot.id) return false;
         if (bot.fog[idx] == VisibilityState::Visible) {
+            return allowEnemyOnGoal && x == goalX && y == goalY;
+        }
+    }
+    if (const City* city = findCityAt(x, y)) {
+        if (city->ownerId != bot.id && city->hp > 0 && bot.fog[idx] != VisibilityState::Unexplored) {
             return allowEnemyOnGoal && x == goalX && y == goalY;
         }
     }
@@ -1335,7 +1768,10 @@ bool GameWorld::chooseBotTarget(const PlayerState& bot, const Unit& unit,
         for (int32_t y = 0; y < height_; ++y) {
             for (int32_t x = 0; x < width_; ++x) {
                 int32_t idx = tileIndex(x, y);
-                if (tileOwner_[idx] == bot.id && resources_[idx] != ResourceType::None && tileDevOwner_[idx] != bot.id) {
+                ResourceType r = resources_[idx];
+                bool techOk = (r == ResourceType::Wood && hasTechInMask(bot.techMask, TechId::Woodworking)) ||
+                              (r == ResourceType::Iron && hasTechInMask(bot.techMask, TechId::Mining));
+                if (tileOwner_[idx] == bot.id && techOk && tileDevOwner_[idx] != bot.id) {
                     if (!isTileTraversableForBot(bot, unit.id, x, y, x, y, false)) continue;
                     int32_t d = chebyshevDist(unit.x, unit.y, x, y);
                     if (d < bestDist) {
@@ -1348,6 +1784,36 @@ bool GameWorld::chooseBotTarget(const PlayerState& bot, const Unit& unit,
             }
         }
         if (foundRes) return true;
+        for (const auto& [cid, c] : cities_) {
+            if (c.ownerId == bot.id) {
+                outGoalX = c.x;
+                outGoalY = c.y;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    if (unit.type == UnitType::Constructor) {
+        int32_t bestDist = std::numeric_limits<int32_t>::max();
+        bool foundSlot = false;
+        for (int32_t y = 0; y < height_; ++y) {
+            for (int32_t x = 0; x < width_; ++x) {
+                int32_t idx = tileIndex(x, y);
+                if (tileOwner_[idx] == bot.id && tileBuildings_[idx] == BuildingType::None &&
+                    findCityAt(x, y) == nullptr && isPassable(x, y)) {
+                    if (!isTileTraversableForBot(bot, unit.id, x, y, x, y, false)) continue;
+                    int32_t d = chebyshevDist(unit.x, unit.y, x, y);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        outGoalX = x;
+                        outGoalY = y;
+                        foundSlot = true;
+                    }
+                }
+            }
+        }
+        if (foundSlot) return true;
         for (const auto& [cid, c] : cities_) {
             if (c.ownerId == bot.id) {
                 outGoalX = c.x;
@@ -1462,6 +1928,7 @@ ProductionType GameWorld::chooseCityProductionMinimax(const PlayerState& bot, co
     int32_t myMilitary = 0;
     int32_t mySettlers = 0;
     int32_t myBuilders = 0;
+    int32_t myConstructors = 0;
     int32_t myArchers = 0;
     int32_t myDefenders = 0;
     for (const auto& c : base.cities) {
@@ -1471,17 +1938,33 @@ ProductionType GameWorld::chooseCityProductionMinimax(const PlayerState& bot, co
         if (u.ownerId == bot.id) {
             if (u.type == UnitType::Settler) ++mySettlers;
             else if (u.type == UnitType::Builder) ++myBuilders;
+            else if (u.type == UnitType::Constructor) ++myConstructors;
             else {
                 ++myMilitary;
-                if (u.type == UnitType::Archer) ++myArchers;
-                if (u.type == UnitType::Defender) ++myDefenders;
+                if (u.type == UnitType::Archer || u.type == UnitType::Crossbowman) ++myArchers;
+                if (u.type == UnitType::Defender || u.type == UnitType::Knight) ++myDefenders;
             }
         }
     }
     int32_t undevelopedInBorders = 0;
+    int32_t openBuildingSlots = 0;
+    int32_t myScienceBuildings = 0;
     for (int32_t i = 0; i < width_ * height_; ++i) {
-        if (tileOwner_[i] == bot.id && resources_[i] != ResourceType::None && tileDevOwner_[i] != bot.id) {
-            ++undevelopedInBorders;
+        if (tileOwner_[i] == bot.id) {
+            ResourceType r = resources_[i];
+            bool techOk = (r == ResourceType::Wood && hasTechInMask(bot.techMask, TechId::Woodworking)) ||
+                          (r == ResourceType::Iron && hasTechInMask(bot.techMask, TechId::Mining));
+            if (techOk && tileDevOwner_[i] != bot.id) {
+                ++undevelopedInBorders;
+            }
+            int32_t bx = i % width_;
+            int32_t by = i / width_;
+            if (tileBuildings_[i] == BuildingType::None && findCityAt(bx, by) == nullptr && isPassable(bx, by)) {
+                ++openBuildingSlots;
+            }
+        }
+        if (tileBuildingOwner_[i] == bot.id && tileBuildings_[i] != BuildingType::None) {
+            ++myScienceBuildings;
         }
     }
 
@@ -1506,11 +1989,19 @@ ProductionType GameWorld::chooseCityProductionMinimax(const PlayerState& bot, co
     ProductionType bestProd = ProductionType::Warrior;
     int32_t bestScore = std::numeric_limits<int32_t>::min();
 
-    const ProductionType candidates[6] = {
+    const ProductionType meleeProd = hasTechInMask(bot.techMask, TechId::Swordsmanship)
+        ? ProductionType::Swordsman : ProductionType::Warrior;
+    const ProductionType rangedProd = hasTechInMask(bot.techMask, TechId::Fletching)
+        ? ProductionType::Crossbowman : ProductionType::Archer;
+    const ProductionType guardProd = hasTechInMask(bot.techMask, TechId::BastionCraft)
+        ? ProductionType::Knight : ProductionType::Defender;
+
+    const ProductionType candidates[7] = {
         ProductionType::Builder,
-        ProductionType::Warrior,
-        ProductionType::Archer,
-        ProductionType::Defender,
+        ProductionType::Constructor,
+        meleeProd,
+        rangedProd,
+        guardProd,
         ProductionType::Settler,
         ProductionType::Monument
     };
@@ -1535,24 +2026,36 @@ ProductionType GameWorld::chooseCityProductionMinimax(const PlayerState& bot, co
         int32_t turnsToBuild = std::max(1, (spec.prod - city.production + prodPerTurn - 1) / prodPerTurn);
         int32_t strategicAdjust = 0;
 
-        if (cand == ProductionType::Warrior) {
-            Unit nu = makeUnitStats(900001u, bot.id, UnitType::Warrior, city.x, city.y);
+        if (cand == ProductionType::Warrior || cand == ProductionType::Swordsman) {
+            UnitType ut = (cand == ProductionType::Swordsman) ? UnitType::Swordsman : UnitType::Warrior;
+            Unit nu = makeUnitStats(900001u, bot.id, ut, city.x, city.y);
             sim.units.push_back(nu);
             sim.focusUnitId = nu.id;
             if (enemyNear) strategicAdjust += 60;
             if (myMilitary == 0) strategicAdjust += 60;
-        } else if (cand == ProductionType::Archer) {
-            Unit nu = makeUnitStats(900003u, bot.id, UnitType::Archer, city.x, city.y);
+        } else if (cand == ProductionType::Archer || cand == ProductionType::Crossbowman) {
+            UnitType ut = (cand == ProductionType::Crossbowman) ? UnitType::Crossbowman : UnitType::Archer;
+            Unit nu = makeUnitStats(900003u, bot.id, ut, city.x, city.y);
             sim.units.push_back(nu);
             sim.focusUnitId = nu.id;
             if (myArchers == 0 && myMilitary >= 1) strategicAdjust += 65;
             if (enemyNear) strategicAdjust += 45;
-        } else if (cand == ProductionType::Defender) {
-            Unit nu = makeUnitStats(900004u, bot.id, UnitType::Defender, city.x, city.y);
+        } else if (cand == ProductionType::Defender || cand == ProductionType::Knight) {
+            UnitType ut = (cand == ProductionType::Knight) ? UnitType::Knight : UnitType::Defender;
+            Unit nu = makeUnitStats(900004u, bot.id, ut, city.x, city.y);
             sim.units.push_back(nu);
             sim.focusUnitId = nu.id;
             if (enemyNear && myDefenders == 0) strategicAdjust += 95;
             else if (myDefenders == 0) strategicAdjust += 35;
+        } else if (cand == ProductionType::Constructor) {
+            Unit nu = makeUnitStats(900006u, bot.id, UnitType::Constructor, city.x, city.y);
+            sim.units.push_back(nu);
+            sim.focusUnitId = nu.id;
+            if (openBuildingSlots > 0 && myConstructors == 0 && myScienceBuildings < 2 && myMilitary >= 1 && !enemyNear) {
+                strategicAdjust += 85;
+            } else if (openBuildingSlots == 0 || myConstructors >= 1 || myScienceBuildings >= 3) {
+                strategicAdjust -= 180;
+            }
         } else if (cand == ProductionType::Settler) {
             Unit nu = makeUnitStats(900002u, bot.id, UnitType::Settler, city.x, city.y);
             sim.units.push_back(nu);
@@ -1651,8 +2154,12 @@ BotAction GameWorld::chooseUnitActionMinimax(const PlayerState& bot, const Unit&
 std::vector<std::string> GameWorld::runBotTurn(uint32_t botPlayerId, bool& outTurnAdvanced) {
     std::vector<std::string> events;
     outTurnAdvanced = false;
-    const PlayerState* bot = findPlayer(botPlayerId);
+    PlayerState* bot = findPlayer(botPlayerId);
     if (!bot || !bot->alive || gameOver_) return events;
+    if (bot->activeTech == TechId::None) {
+        TechId nextT = pickNextAvailableTech(*bot);
+        if (nextT != TechId::None) bot->activeTech = nextT;
+    }
 
     for (const auto& [cid, c] : cities_) {
         if (c.ownerId == botPlayerId) {
@@ -1677,6 +2184,14 @@ std::vector<std::string> GameWorld::runBotTurn(uint32_t botPlayerId, bool& outTu
                 auto devRes = developTile(botPlayerId, uid);
                 events.insert(events.end(), devRes.broadcastEvents.begin(), devRes.broadcastEvents.end());
                 if (devRes.ok) break;
+            }
+            if (curIt->second.type == UnitType::Constructor && tileOwner_[uIdx] == botPlayerId &&
+                tileBuildings_[uIdx] == BuildingType::None && findCityAt(curIt->second.x, curIt->second.y) == nullptr) {
+                BuildingType bt = hasTechInMask(bot->techMask, TechId::Scholarship)
+                    ? BuildingType::Academy : BuildingType::Library;
+                auto bRes = constructBuilding(botPlayerId, uid, bt);
+                events.insert(events.end(), bRes.broadcastEvents.begin(), bRes.broadcastEvents.end());
+                if (bRes.ok) break;
             }
 
             BotAction act = chooseUnitActionMinimax(*bot, curIt->second);

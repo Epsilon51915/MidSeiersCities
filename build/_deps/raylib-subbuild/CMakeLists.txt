@@ -28,8 +28,8 @@ set_property(GLOBAL PROPERTY _CMAKE_FindGit_GIT_EXECUTABLE_VERSION
 include(ExternalProject)
 ExternalProject_Add(raylib-populate
                      "UPDATE_DISCONNECTED" "False" "GIT_REPOSITORY" "https://github.com/raysan5/raylib.git" "EXTERNALPROJECT_INTERNAL_ARGUMENT_SEPARATOR" "GIT_TAG" "5.5" "GIT_SHALLOW" "TRUE"
-                    SOURCE_DIR          "/home/tyler/civ_net_server/build/_deps/raylib-src"
-                    BINARY_DIR          "/home/tyler/civ_net_server/build/_deps/raylib-build"
+                    SOURCE_DIR          "/home/tyler/MidSeiersCities-main/build/_deps/raylib-src"
+                    BINARY_DIR          "/home/tyler/MidSeiersCities-main/build/_deps/raylib-build"
                     CONFIGURE_COMMAND   ""
                     BUILD_COMMAND       ""
                     INSTALL_COMMAND     ""

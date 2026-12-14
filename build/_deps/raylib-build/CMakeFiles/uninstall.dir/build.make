@@ -53,10 +53,10 @@ RM = /usr/bin/cmake -E rm -f
 EQUALS = =
 
 # The top-level source directory on which CMake was run.
-CMAKE_SOURCE_DIR = /home/tyler/civ_net_server
+CMAKE_SOURCE_DIR = /home/tyler/MidSeiersCities-main
 
 # The top-level build directory on which CMake was run.
-CMAKE_BINARY_DIR = /home/tyler/civ_net_server/build
+CMAKE_BINARY_DIR = /home/tyler/MidSeiersCities-main/build
 
 # Utility rule file for uninstall.
 
@@ -67,7 +67,7 @@ include _deps/raylib-build/CMakeFiles/uninstall.dir/compiler_depend.make
 include _deps/raylib-build/CMakeFiles/uninstall.dir/progress.make
 
 _deps/raylib-build/CMakeFiles/uninstall:
-	cd /home/tyler/civ_net_server/build/_deps/raylib-build && /usr/bin/cmake -P /home/tyler/civ_net_server/build/_deps/raylib-build/cmake_uninstall.cmake
+	cd /home/tyler/MidSeiersCities-main/build/_deps/raylib-build && /usr/bin/cmake -P /home/tyler/MidSeiersCities-main/build/_deps/raylib-build/cmake_uninstall.cmake
 
 uninstall: _deps/raylib-build/CMakeFiles/uninstall
 uninstall: _deps/raylib-build/CMakeFiles/uninstall.dir/build.make
@@ -78,10 +78,10 @@ _deps/raylib-build/CMakeFiles/uninstall.dir/build: uninstall
 .PHONY : _deps/raylib-build/CMakeFiles/uninstall.dir/build
 
 _deps/raylib-build/CMakeFiles/uninstall.dir/clean:
-	cd /home/tyler/civ_net_server/build/_deps/raylib-build && $(CMAKE_COMMAND) -P CMakeFiles/uninstall.dir/cmake_clean.cmake
+	cd /home/tyler/MidSeiersCities-main/build/_deps/raylib-build && $(CMAKE_COMMAND) -P CMakeFiles/uninstall.dir/cmake_clean.cmake
 .PHONY : _deps/raylib-build/CMakeFiles/uninstall.dir/clean
 
 _deps/raylib-build/CMakeFiles/uninstall.dir/depend:
-	cd /home/tyler/civ_net_server/build && $(CMAKE_COMMAND) -E cmake_depends "Unix Makefiles" /home/tyler/civ_net_server /home/tyler/civ_net_server/build/_deps/raylib-src /home/tyler/civ_net_server/build /home/tyler/civ_net_server/build/_deps/raylib-build /home/tyler/civ_net_server/build/_deps/raylib-build/CMakeFiles/uninstall.dir/DependInfo.cmake "--color=$(COLOR)"
+	cd /home/tyler/MidSeiersCities-main/build && $(CMAKE_COMMAND) -E cmake_depends "Unix Makefiles" /home/tyler/MidSeiersCities-main /home/tyler/MidSeiersCities-main/build/_deps/raylib-src /home/tyler/MidSeiersCities-main/build /home/tyler/MidSeiersCities-main/build/_deps/raylib-build /home/tyler/MidSeiersCities-main/build/_deps/raylib-build/CMakeFiles/uninstall.dir/DependInfo.cmake "--color=$(COLOR)"
 .PHONY : _deps/raylib-build/CMakeFiles/uninstall.dir/depend
 

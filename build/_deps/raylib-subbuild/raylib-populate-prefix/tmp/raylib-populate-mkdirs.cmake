@@ -4,19 +4,19 @@
 cmake_minimum_required(VERSION 3.5)
 
 file(MAKE_DIRECTORY
-  "/home/tyler/civ_net_server/build/_deps/raylib-src"
-  "/home/tyler/civ_net_server/build/_deps/raylib-build"
-  "/home/tyler/civ_net_server/build/_deps/raylib-subbuild/raylib-populate-prefix"
-  "/home/tyler/civ_net_server/build/_deps/raylib-subbuild/raylib-populate-prefix/tmp"
-  "/home/tyler/civ_net_server/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp"
-  "/home/tyler/civ_net_server/build/_deps/raylib-subbuild/raylib-populate-prefix/src"
-  "/home/tyler/civ_net_server/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp"
+  "/home/tyler/MidSeiersCities-main/build/_deps/raylib-src"
+  "/home/tyler/MidSeiersCities-main/build/_deps/raylib-build"
+  "/home/tyler/MidSeiersCities-main/build/_deps/raylib-subbuild/raylib-populate-prefix"
+  "/home/tyler/MidSeiersCities-main/build/_deps/raylib-subbuild/raylib-populate-prefix/tmp"
+  "/home/tyler/MidSeiersCities-main/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp"
+  "/home/tyler/MidSeiersCities-main/build/_deps/raylib-subbuild/raylib-populate-prefix/src"
+  "/home/tyler/MidSeiersCities-main/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp"
 )
 
 set(configSubDirs )
 foreach(subDir IN LISTS configSubDirs)
-    file(MAKE_DIRECTORY "/home/tyler/civ_net_server/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp/${subDir}")
+    file(MAKE_DIRECTORY "/home/tyler/MidSeiersCities-main/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp/${subDir}")
 endforeach()
 if(cfgdir)
-  file(MAKE_DIRECTORY "/home/tyler/civ_net_server/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp${cfgdir}") # cfgdir has leading slash
+  file(MAKE_DIRECTORY "/home/tyler/MidSeiersCities-main/build/_deps/raylib-subbuild/raylib-populate-prefix/src/raylib-populate-stamp${cfgdir}") # cfgdir has leading slash
 endif()
