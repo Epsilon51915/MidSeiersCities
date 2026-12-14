@@ -1,4 +1,5 @@
 file(REMOVE_RECURSE
+  "CMakeFiles/civ_client.dir/link.d"
   "CMakeFiles/civ_client.dir/src/client_main.cpp.o"
   "CMakeFiles/civ_client.dir/src/client_main.cpp.o.d"
   "CMakeFiles/civ_client.dir/src/net_socket.cpp.o"

@@ -8,9 +8,10 @@ set(CMAKE_DEPENDS_LANGUAGES
 
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
-  "/home/tyler/MidSeiersCities-main/src/game_state.cpp" "CMakeFiles/civ_server.dir/src/game_state.cpp.o" "gcc" "CMakeFiles/civ_server.dir/src/game_state.cpp.o.d"
-  "/home/tyler/MidSeiersCities-main/src/net_socket.cpp" "CMakeFiles/civ_server.dir/src/net_socket.cpp.o" "gcc" "CMakeFiles/civ_server.dir/src/net_socket.cpp.o.d"
-  "/home/tyler/MidSeiersCities-main/src/server_main.cpp" "CMakeFiles/civ_server.dir/src/server_main.cpp.o" "gcc" "CMakeFiles/civ_server.dir/src/server_main.cpp.o.d"
+  "/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/src/game_state.cpp" "CMakeFiles/civ_server.dir/src/game_state.cpp.o" "gcc" "CMakeFiles/civ_server.dir/src/game_state.cpp.o.d"
+  "/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/src/net_socket.cpp" "CMakeFiles/civ_server.dir/src/net_socket.cpp.o" "gcc" "CMakeFiles/civ_server.dir/src/net_socket.cpp.o.d"
+  "/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/src/server_main.cpp" "CMakeFiles/civ_server.dir/src/server_main.cpp.o" "gcc" "CMakeFiles/civ_server.dir/src/server_main.cpp.o.d"
+  "" "civ_server" "gcc" "CMakeFiles/civ_server.dir/link.d"
   )
 
 # Targets to which this target links which contain Fortran sources.

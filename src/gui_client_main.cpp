@@ -367,7 +367,7 @@ ProductionInfo getProductionInfo(ProductionType p, int32_t buildersBuilt) {
             return {"Archer  (18P | 8G, 5W)", "HP: 80 | ATK: 22 | RNG: 2 | MOV: 2",
                     "Ranged unit firing up to 2 tiles away.", "Upgrades to Crossbowman with Fletching."};
         case ProductionType::Crossbowman:
-            return {"Crossbowman  (22P | 10G, 6W, 2Fe)", "HP: 100 | ATK: 32 | RNG: 2 | MOV: 2",
+            return {"Crossbowman  (22P | 10G, 6W)", "HP: 100 | ATK: 32 | RNG: 2 | MOV: 2",
                     "Upgraded ranged sharpshooter (Range 2).", "Heavy bolts with no counter-attack at range 2."};
         case ProductionType::Defender:
             return {"Defender  (20P | 10G, 5Fe)", "HP: 140 | ATK: 18 (+12 Def) | RNG: 1 | MOV: 2",
@@ -501,6 +501,24 @@ void drawExplosionEffect(const ActiveExplosion& ex) {
     }
 }
 
+void drawGuideCard(float x, float& y, float w, const char* heading, Color headingCol,
+                   const std::vector<const char*>& lines) {
+    const float padX = 14.0f;
+    const float padY = 10.0f;
+    const float lineH = 20.0f;
+    const float cardH = padY * 2.0f + 22.0f + static_cast<float>(lines.size()) * lineH;
+    Rectangle card{x, y, w, cardH};
+    DrawRectangleRounded(card, 0.08f, 6, Color{19, 23, 30, 255});
+    DrawRectangleRoundedLinesEx(card, 0.08f, 6, 1.0f, Color{50, 58, 72, 255});
+    DrawText(heading, static_cast<int>(x + padX), static_cast<int>(y + padY), 15, headingCol);
+    float ly = y + padY + 23.0f;
+    for (const char* line : lines) {
+        DrawText(line, static_cast<int>(x + padX), static_cast<int>(ly), 13, RAYWHITE);
+        ly += lineH;
+    }
+    y += cardH + 10.0f;
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -532,6 +550,7 @@ int main(int argc, char* argv[]) {
     GuiView view;
     ScreenState screen = ScreenState::Intro;
     int activeField = 0;
+    int tutorialTab = 0;
     std::string introError;
 
     bool joined = false;
@@ -749,14 +768,20 @@ int main(int argc, char* argv[]) {
         // SCREEN 1: INTRO SCREEN
         // =========================================================
         if (screen == ScreenState::Intro) {
-            float cardW = 560.0f;
-            float cardH = 560.0f;
-            float cx = (screenW - cardW) * 0.5f;
-            float cy = (screenH - cardH) * 0.5f;
+            const float margin = 24.0f;
+            const float gap = 20.0f;
+            const float totalW = std::min(1180.0f, static_cast<float>(screenW) - margin * 2.0f);
+            const float totalH = std::min(670.0f, static_cast<float>(screenH) - margin * 2.0f);
+            const float ox = (screenW - totalW) * 0.5f;
+            const float oy = (screenH - totalH) * 0.5f;
 
-            Rectangle nameBox{cx + 40, cy + 135, cardW - 80, 42};
-            Rectangle hostBox{cx + 40, cy + 215, 330, 42};
-            Rectangle portBox{cx + 390, cy + 215, 130, 42};
+            const float leftW = std::clamp(totalW * 0.36f, 350.0f, 430.0f);
+            const float rightW = totalW - leftW - gap;
+            const float rx = ox + leftW + gap;
+
+            Rectangle nameBox{ox + 26, oy + 124, leftW - 52, 40};
+            Rectangle hostBox{ox + 26, oy + 198, leftW - 166, 40};
+            Rectangle portBox{ox + leftW - 126, oy + 198, 100, 40};
 
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
                 Vector2 m = GetMousePosition();
@@ -787,44 +812,210 @@ int main(int argc, char* argv[]) {
                 DrawLine(0, gy, screenW, gy, Color{24, 30, 40, 255});
             }
 
-            Rectangle card{cx, cy, cardW, cardH};
-            DrawRectangleRounded(card, 0.04f, 8, Color{25, 30, 40, 245});
-            DrawRectangleRoundedLinesEx(card, 0.04f, 8, 2.0f, Color{70, 82, 105, 255});
+            // Left Panel: Title, Connection Form, and Controls Reference
+            Rectangle leftCard{ox, oy, leftW, totalH};
+            DrawRectangleRounded(leftCard, 0.03f, 8, Color{25, 30, 40, 248});
+            DrawRectangleRoundedLinesEx(leftCard, 0.03f, 8, 2.0f, Color{70, 82, 105, 255});
 
             const char* title = "MIDSEIERS CITIES";
-            int tw = MeasureText(title, 36);
-            DrawText(title, static_cast<int>(cx + (cardW - tw) * 0.5f), static_cast<int>(cy + 26), 36, GOLD);
+            int tw = MeasureText(title, 30);
+            DrawText(title, static_cast<int>(ox + (leftW - tw) * 0.5f), static_cast<int>(oy + 22), 30, GOLD);
 
             const char* subtitle = "Multiplayer Turn-Based 4X Strategy";
-            int sw = MeasureText(subtitle, 17);
-            DrawText(subtitle, static_cast<int>(cx + (cardW - sw) * 0.5f), static_cast<int>(cy + 70), 17, LIGHTGRAY);
+            int sw = MeasureText(subtitle, 15);
+            DrawText(subtitle, static_cast<int>(ox + (leftW - sw) * 0.5f), static_cast<int>(oy + 58), 15, LIGHTGRAY);
+            DrawLine(static_cast<int>(ox + 26), static_cast<int>(oy + 88),
+                     static_cast<int>(ox + leftW - 26), static_cast<int>(oy + 88), Color{50, 58, 72, 255});
 
             drawTextField(nameBox, "Commander Name", name, activeField == 0);
             drawTextField(hostBox, "Server Host", host, activeField == 1);
             drawTextField(portBox, "Port", portStr, activeField == 2);
 
-            Rectangle infoBox{cx + 40, cy + 278, cardW - 80, 140};
-            DrawRectangleRounded(infoBox, 0.08f, 6, Color{19, 23, 30, 255});
-            DrawRectangleRoundedLinesEx(infoBox, 0.08f, 6, 1.0f, Color{52, 60, 74, 255});
-            DrawText("Terrain & Units:", static_cast<int>(infoBox.x + 14), static_cast<int>(infoBox.y + 10), 15, SKYBLUE);
-            DrawText("Grass / Plains: 1 MP   |   Forest / Hills: 2 MP   |   Mtn / Water: Blocked",
-                     static_cast<int>(infoBox.x + 14), static_cast<int>(infoBox.y + 34), 13, RAYWHITE);
-            DrawText("Warrior (Melee)  |  Archer (Range 2, no counter)  |  Defender (+12 Def)",
-                     static_cast<int>(infoBox.x + 14), static_cast<int>(infoBox.y + 56), 13, Color{180, 225, 190, 255});
-            DrawText("Controls: Click Unit/Tile | E: Develop | F: City | Space: End",
-                     static_cast<int>(infoBox.x + 14), static_cast<int>(infoBox.y + 84), 13, LIGHTGRAY);
-            DrawText("WASD / Right-Drag: Pan | Scroll: Zoom",
-                     static_cast<int>(infoBox.x + 14), static_cast<int>(infoBox.y + 104), 13, GRAY);
-
             if (!introError.empty()) {
-                DrawText(introError.c_str(), static_cast<int>(cx + 40), static_cast<int>(cy + 432), 15, Color{240, 95, 95, 255});
+                DrawText(introError.c_str(), static_cast<int>(ox + 26), static_cast<int>(oy + 250), 14, Color{240, 95, 95, 255});
             }
 
-            if (drawButton(Rectangle{cx + 40, cy + 468, cardW - 80, 48},
+            if (drawButton(Rectangle{ox + 26, oy + 276, leftW - 52, 46},
                            "Connect & Join Match (Enter)",
                            Color{41, 110, 185, 255}, Color{58, 136, 222, 255}, audio)) {
                 tryConnectAndJoin();
             }
+
+            // Quick Controls Box
+            Rectangle ctrlBox{ox + 26, oy + 340, leftW - 52, totalH - 364};
+            DrawRectangleRounded(ctrlBox, 0.05f, 6, Color{19, 23, 30, 255});
+            DrawRectangleRoundedLinesEx(ctrlBox, 0.05f, 6, 1.0f, Color{52, 60, 74, 255});
+            DrawText("CONTROLS", static_cast<int>(ctrlBox.x + 14), static_cast<int>(ctrlBox.y + 12), 15, SKYBLUE);
+
+            struct KeyRow { const char* key; const char* desc; };
+            const KeyRow keyRows[] = {
+                {"Left-Click",   "Select unit/city, move, or attack"},
+                {"Hover Enemy",  "Preview damage & terrain mods"},
+                {"WASD / R-Drag","Pan camera across the map"},
+                {"Mouse Wheel",  "Zoom map in / out"},
+                {"F",            "Found City (Settler)"},
+                {"E",            "Harvest (Builder) / Library (Constr.)"},
+                {"R",            "Build Academy (Constructor)"},
+                {"T",            "Open / Close Technology Tree"},
+                {"Space",        "End your turn"}
+            };
+            float ky = ctrlBox.y + 38.0f;
+            for (const auto& kr : keyRows) {
+                if (ky + 18.0f > ctrlBox.y + ctrlBox.height - 6.0f) break;
+                DrawText(kr.key, static_cast<int>(ctrlBox.x + 14), static_cast<int>(ky), 13, GOLD);
+                DrawText(kr.desc, static_cast<int>(ctrlBox.x + 124), static_cast<int>(ky), 13, RAYWHITE);
+                ky += 24.0f;
+            }
+
+            // Right Panel: Interactive Tabbed Commander's Guide
+            Rectangle rightCard{rx, oy, rightW, totalH};
+            DrawRectangleRounded(rightCard, 0.03f, 8, Color{25, 30, 40, 248});
+            DrawRectangleRoundedLinesEx(rightCard, 0.03f, 8, 2.0f, Color{70, 82, 105, 255});
+
+            DrawText("HOW TO PLAY - COMMANDER'S GUIDE", static_cast<int>(rx + 22), static_cast<int>(oy + 20), 21, GOLD);
+            DrawText("Select a category below to review game mechanics, units, combat, and technologies.",
+                     static_cast<int>(rx + 22), static_cast<int>(oy + 48), 13, LIGHTGRAY);
+
+            const char* tabLabels[4] = {
+                "Basics & Economy",
+                "Units & Upgrades",
+                "Combat & Terrain",
+                "Tech & Buildings"
+            };
+            const float tabGap = 8.0f;
+            const float tabAreaW = rightW - 44.0f;
+            const float tabW = (tabAreaW - tabGap * 3.0f) / 4.0f;
+            for (int t = 0; t < 4; ++t) {
+                Rectangle tRect{rx + 22.0f + t * (tabW + tabGap), oy + 74.0f, tabW, 34.0f};
+                bool isSel = (tutorialTab == t);
+                Color bg = isSel ? Color{48, 86, 138, 255} : Color{32, 38, 50, 255};
+                Color hov = isSel ? Color{56, 102, 162, 255} : Color{44, 54, 72, 255};
+                if (drawButton(tRect, tabLabels[t], bg, hov, audio)) {
+                    tutorialTab = t;
+                }
+                if (isSel) {
+                    DrawRectangleRoundedLinesEx(tRect, 0.2f, 6, 2.0f, GOLD);
+                }
+            }
+
+            float gy = oy + 122.0f;
+            const float gx = rx + 22.0f;
+            const float gw = rightW - 44.0f;
+
+            if (tutorialTab == 0) {
+                drawGuideCard(gx, gy, gw, "Victory Conditions & Scoring", GOLD, {
+                    "- Domination Victory: Eliminate every rival empire (all enemy cities and units).",
+                    "- Score Victory: Hold the highest Score when the match turn limit is reached.",
+                    "- Score = Cities (10 + 5 x Pop) + Units (4 each) + Total Science + Total Culture."
+                });
+                drawGuideCard(gx, gy, gw, "Starting Out & Growing Cities", SKYBLUE, {
+                    "- You start with 1 Settler (S) and 1 Warrior (W). Press F with Settler to found a city.",
+                    "- Cities must be placed at least 3 tiles apart from any existing city.",
+                    "- Each city yields Food (2+Pop), Prod (3+2xPop), Gold (3+Pop), Sci (2+Pop), +1 Cul.",
+                    "- Reaching 10 x Pop Food grows Population and expands borders (radius 1 to 3 tiles)."
+                });
+                drawGuideCard(gx, gy, gw, "Resources & Empire Economy", Color{140, 230, 155, 255}, {
+                    "- Wood (Forest) and Iron (Hills/deposits) must be inside your borders to harvest.",
+                    "- Move a Builder (B) onto a resource tile and press E to build a Harvester (+2/t, +1G).",
+                    "- Harvesting Wood requires Woodworking tech; harvesting Iron requires Mining tech.",
+                    "- Click an owned city to queue units or a Monument (+10 Culture)."
+                });
+                drawGuideCard(gx, gy, gw, "Fog of War & Turn Flow", Color{215, 190, 250, 255}, {
+                    "- Units and cities reveal tiles within a 2-tile radius; explored tiles stay dimmed.",
+                    "- Friendly units with movement left glow yellow so you can spot unmoved units."
+                });
+            } else if (tutorialTab == 1) {
+                drawGuideCard(gx, gy, gw, "Civilian & Support Units", GOLD, {
+                    "- Settler (S) [100 HP | 2 MP]: Founds a new city (F). Consumed on use.",
+                    "- Builder (B) [60 HP | 2 MP | 2 Builds]: Builds Wood/Iron harvesters (E) in borders.",
+                    "  Expended after 2 builds; production & gold cost scale with each Builder trained.",
+                    "- Constructor (C) [60 HP | 2 MP | 2 Builds]: Builds Libraries (E) & Academies (R)."
+                });
+                drawGuideCard(gx, gy, gw, "Combat Units (Base Tier)", SKYBLUE, {
+                    "- Warrior (W) [100 HP | 25 ATK | Rng 1 | 2 MP]: Reliable melee infantry.",
+                    "- Archer (A) [80 HP | 22 ATK | Rng 2 | 2 MP]: Fires arrows at range 2 (no counter).",
+                    "- Defender (D) [140 HP | 18 ATK (+12 Def) | Rng 1 | 2 MP]: Armored city guard."
+                });
+                drawGuideCard(gx, gy, gw, "Tech-Upgraded Military Units (Auto-Upgrade)", Color{140, 230, 155, 255}, {
+                    "- Swordsman (Sw) [120 HP | 35 ATK | Rng 1 | 2 MP]: Unlocked via Swordsmanship.",
+                    "- Crossbowman (Xb) [100 HP | 32 ATK | Rng 2 | 2 MP]: Unlocked via Fletching.",
+                    "- Knight (K) [160 HP | 28 ATK (+14 Def) | Rng 1 | 3 MP]: Unlocked via Bastion Craft.",
+                    "- Finishing a military tech automatically upgrades all existing units & city queues!"
+                });
+                drawGuideCard(gx, gy, gw, "Healing & Production Tooltips", Color{215, 190, 250, 255}, {
+                    "- Damaged units ending a turn inside a friendly city automatically heal +15 HP/turn.",
+                    "- Hover over any city production button in-game to see its stats & resource costs."
+                });
+            } else if (tutorialTab == 2) {
+                drawGuideCard(gx, gy, gw, "Terrain & Movement Costs", GOLD, {
+                    "- Grassland & Plains: 1 MP (open ground; most units can move 2 tiles per turn).",
+                    "- Forest & Hills: 2 MP (rough terrain; slows standard units to 1 tile per turn).",
+                    "- Water & Mountains: Impassable (world gen guarantees all players can reach each other)."
+                });
+                drawGuideCard(gx, gy, gw, "Melee Terrain Modifiers", SKYBLUE, {
+                    "- Attacking FROM Forest or Hills grants +6 melee attack advantage.",
+                    "- Attacking INTO Forest or Hills suffers a -6 melee attack penalty.",
+                    "- Attacking from Forest/Hills into Forest/Hills balances out to neutral (0).",
+                    "- Ranged units (Archer / Crossbowman) ignore melee terrain modifiers."
+                });
+                drawGuideCard(gx, gy, gw, "Damage Preview & Ranged Attacks", Color{140, 230, 155, 255}, {
+                    "- Select a unit and hover an enemy unit or city in range to preview exact damage",
+                    "  dealt, counter-damage received, terrain modifiers, and [KILL] / [BREACH] alerts.",
+                    "- Ranged attacks from 2 tiles away deal damage without receiving counter-damage."
+                });
+                drawGuideCard(gx, gy, gw, "City Sieges & Capture", Color{245, 130, 115, 255}, {
+                    "- Cities have 100 HP (Defense = 18 + 2 x Pop) and regenerate +10 HP each turn.",
+                    "- Enemy units cannot walk onto a city until its HP is depleted to 0.",
+                    "- Melee attacks dropping a city to 0 HP capture it at 50 HP; ranged breaches to 0 HP."
+                });
+            } else {
+                drawGuideCard(gx, gy, gw, "Science & Technology Tree [T]", GOLD, {
+                    "- Press T (or click the top-right Tech button) to open the Tech Tree at any time.",
+                    "- Science comes from cities (2 + Pop/turn) and Constructor science buildings.",
+                    "- Research one active tech at a time; progress carries forward every turn."
+                });
+                drawGuideCard(gx, gy, gw, "All 6 Technologies (3 Tiers)", SKYBLUE, {
+                    "- Tier 1 | Woodworking (12 Sci): Unlocks Wood harvesting (Lumber Camp).",
+                    "- Tier 1 | Mining (15 Sci): Unlocks Iron harvesting (Iron Mine).",
+                    "- Tier 2 | Fletching (22 Sci, req. Woodworking): Upgrades Archers -> Crossbowmen.",
+                    "- Tier 2 | Scholarship (25 Sci, req. Woodworking): Unlocks Academy (+4 Sci/turn).",
+                    "- Tier 2 | Swordsmanship (22 Sci, req. Mining): Upgrades Warriors -> Swordsmen.",
+                    "- Tier 3 | Bastion Craft (28 Sci, req. Swordsmanship): Upgrades Defenders -> Knights."
+                });
+                drawGuideCard(gx, gy, gw, "Science Buildings & Monuments", Color{140, 230, 155, 255}, {
+                    "- Library (Constructor, E): +2 Science & +1 Gold/turn on an open owned tile.",
+                    "- Academy (Constructor, R, req. Scholarship): +4 Science & +1 Culture/turn.",
+                    "- Buildings cannot be placed on city centers or tiles that already have a building.",
+                    "- Monument (City Production, 20P / 10G): Instant +10 Culture toward Score Victory."
+                });
+            }
+
+            // Icon Legend Strip at bottom of Right Panel
+            Rectangle legendRect{gx, oy + totalH - 46.0f, gw, 32.0f};
+            DrawRectangleRounded(legendRect, 0.2f, 6, Color{19, 23, 30, 255});
+            DrawRectangleRoundedLinesEx(legendRect, 0.2f, 6, 1.0f, Color{50, 58, 72, 255});
+            float lx = legendRect.x + 14.0f;
+            float ly = legendRect.y + 16.0f;
+            DrawText("Map Icons:", static_cast<int>(lx), static_cast<int>(legendRect.y + 9), 13, LIGHTGRAY);
+            lx += 82.0f;
+            drawGoldIcon(lx, ly);
+            DrawText("Gold", static_cast<int>(lx + 14), static_cast<int>(legendRect.y + 9), 13, Color{255, 225, 110, 255});
+            lx += 66.0f;
+            drawWoodIcon(lx, ly + 1.0f);
+            DrawText("Wood", static_cast<int>(lx + 14), static_cast<int>(legendRect.y + 9), 13, Color{135, 225, 145, 255});
+            lx += 70.0f;
+            drawIronIcon(lx, ly);
+            DrawText("Iron", static_cast<int>(lx + 14), static_cast<int>(legendRect.y + 9), 13, Color{185, 218, 250, 255});
+            lx += 64.0f;
+            drawBuildingIcon(lx, ly + 1.0f, BuildingType::Library);
+            DrawText("Library", static_cast<int>(lx + 15), static_cast<int>(legendRect.y + 9), 13, SKYBLUE);
+            lx += 84.0f;
+            drawBuildingIcon(lx, ly + 1.0f, BuildingType::Academy);
+            DrawText("Academy", static_cast<int>(lx + 15), static_cast<int>(legendRect.y + 9), 13, GOLD);
+            lx += 94.0f;
+            DrawCircle(static_cast<int>(lx), static_cast<int>(ly), 7.0f, Fade(YELLOW, 0.45f));
+            DrawCircleLines(static_cast<int>(lx), static_cast<int>(ly), 7.0f, YELLOW);
+            DrawText("Moves Left", static_cast<int>(lx + 13), static_cast<int>(legendRect.y + 9), 13, YELLOW);
 
             EndDrawing();
             continue;
@@ -1517,14 +1708,37 @@ int main(int argc, char* argv[]) {
             DrawText(cprod.c_str(), static_cast<int>(sx + 16), static_cast<int>(sy), 14, GOLD);
             sy += 20.0f;
 
-            // Production Progress Bar
-            int32_t cost = productionCost(selCity->producing, myBuildersBuilt);
+            // Production Progress Bar + Missing-Resource Warning
+            ProductionCostSpec curSpec = productionSpec(selCity->producing, myBuildersBuilt);
+            int32_t cost = curSpec.prod;
             int32_t prodRate = 3 + selCity->pop * 2;
-            std::string barText = std::to_string(selCity->productionStored) + " / " + std::to_string(cost) +
-                                  "  (+" + std::to_string(prodRate) + "/turn)";
+            std::string missingRes;
+            if (myGold < curSpec.gold) missingRes += std::to_string(curSpec.gold - myGold) + "G";
+            if (myWood < curSpec.wood) {
+                if (!missingRes.empty()) missingRes += ", ";
+                missingRes += std::to_string(curSpec.wood - myWood) + "W";
+            }
+            if (myIron < curSpec.iron) {
+                if (!missingRes.empty()) missingRes += ", ";
+                missingRes += std::to_string(curSpec.iron - myIron) + "Fe";
+            }
+            bool stalledOnRes = (selCity->productionStored >= cost && !missingRes.empty());
+            std::string barText = stalledOnRes
+                ? ("STALLED - Need " + missingRes)
+                : (std::to_string(selCity->productionStored) + " / " + std::to_string(cost) +
+                   "  (+" + std::to_string(prodRate) + "/turn)");
+            Color barCol = stalledOnRes ? Color{195, 68, 58, 255} : Color{215, 135, 45, 255};
             drawProgressBar(Rectangle{sx + 16, sy, sidebarW - 32, 22},
-                            selCity->productionStored, cost, Color{215, 135, 45, 255}, barText);
-            sy += 28.0f;
+                            selCity->productionStored, cost, barCol, barText);
+            sy += 26.0f;
+            if (!missingRes.empty()) {
+                std::string warn = (stalledOnRes ? "Waiting on resources: " : "Will need: ") + missingRes;
+                DrawText(warn.c_str(), static_cast<int>(sx + 16), static_cast<int>(sy), 13,
+                         stalledOnRes ? Color{245, 110, 95, 255} : Color{245, 195, 95, 255});
+                sy += 18.0f;
+            } else {
+                sy += 2.0f;
+            }
 
             const ProductionType meleeOpt = hasTechInMask(myTechMask, TechId::Swordsmanship)
                 ? ProductionType::Swordsman : ProductionType::Warrior;

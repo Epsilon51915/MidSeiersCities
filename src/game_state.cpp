@@ -1408,33 +1408,54 @@ void GameWorld::advanceFullTurn(std::vector<std::string>& outEvents) {
         if (c.production >= spec.prod) {
             if (owner->gold < spec.gold || owner->wood < spec.wood || owner->iron < spec.iron) {
                 c.production = spec.prod;
-                outEvents.push_back(c.name + " waiting on resources for " + std::string(productionName(c.producing)) + ".");
+                std::string missing;
+                if (owner->gold < spec.gold) {
+                    missing += std::to_string(spec.gold - owner->gold) + " Gold";
+                }
+                if (owner->wood < spec.wood) {
+                    if (!missing.empty()) missing += ", ";
+                    missing += std::to_string(spec.wood - owner->wood) + " Wood";
+                }
+                if (owner->iron < spec.iron) {
+                    if (!missing.empty()) missing += ", ";
+                    missing += std::to_string(spec.iron - owner->iron) + " Iron";
+                }
+                outEvents.push_back(c.name + " waiting on " + missing + " for " + std::string(productionName(c.producing)) + ".");
                 continue;
             }
-            owner->gold -= spec.gold;
-            owner->wood -= spec.wood;
-            owner->iron -= spec.iron;
-            c.production -= spec.prod;
             if (c.producing == ProductionType::Monument) {
+                owner->gold -= spec.gold;
+                owner->wood -= spec.wood;
+                owner->iron -= spec.iron;
+                c.production -= spec.prod;
                 owner->culture += 10;
                 outEvents.push_back(c.name + " completed a Monument (+10 culture).");
                 c.producing = ProductionType::Warrior;
             } else {
                 int32_t sx = c.x;
                 int32_t sy = c.y;
-                if (findUnitAt(sx, sy) != nullptr) {
-                    bool foundSpot = false;
-                    for (int32_t dy = -1; dy <= 1 && !foundSpot; ++dy) {
-                        for (int32_t dx = -1; dx <= 1 && !foundSpot; ++dx) {
+                bool hasSpawnSpot = (findUnitAt(sx, sy) == nullptr);
+                if (!hasSpawnSpot) {
+                    for (int32_t dy = -1; dy <= 1 && !hasSpawnSpot; ++dy) {
+                        for (int32_t dx = -1; dx <= 1 && !hasSpawnSpot; ++dx) {
                             if (isPassable(c.x + dx, c.y + dy) && findUnitAt(c.x + dx, c.y + dy) == nullptr) {
                                 sx = c.x + dx;
                                 sy = c.y + dy;
-                                foundSpot = true;
+                                hasSpawnSpot = true;
                             }
                         }
                     }
                 }
-                if (findUnitAt(sx, sy) == nullptr) {
+                if (!hasSpawnSpot) {
+                    c.production = spec.prod;
+                    outEvents.push_back(c.name + " waiting for an open tile to spawn " + std::string(productionName(c.producing)) + ".");
+                    continue;
+                }
+                owner->gold -= spec.gold;
+                owner->wood -= spec.wood;
+                owner->iron -= spec.iron;
+                c.production -= spec.prod;
+                if (hasSpawnSpot) {
                     UnitType spawnType = UnitType::Warrior;
                     if (c.producing == ProductionType::Settler) spawnType = UnitType::Settler;
                     else if (c.producing == ProductionType::Archer) spawnType = UnitType::Archer;

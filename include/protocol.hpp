@@ -334,7 +334,7 @@ inline ProductionCostSpec productionSpec(ProductionType prod, int32_t buildersBu
         case ProductionType::Warrior:     return {15,  5, 0, 0};
         case ProductionType::Swordsman:   return {18,  8, 0, 5};
         case ProductionType::Archer:      return {18,  8, 5, 0};
-        case ProductionType::Crossbowman: return {22, 10, 6, 2};
+        case ProductionType::Crossbowman: return {22, 10, 6, 0};
         case ProductionType::Defender:    return {20, 10, 0, 5};
         case ProductionType::Knight:      return {26, 14, 0, 8};
         case ProductionType::Settler:     return {25, 15, 5, 0};

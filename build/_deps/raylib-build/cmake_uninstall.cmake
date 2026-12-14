@@ -1,8 +1,8 @@
-if(NOT EXISTS "/home/tyler/MidSeiersCities-main/build/install_manifest.txt")
-  message(FATAL_ERROR "Cannot find install manifest: /home/tyler/MidSeiersCities-main/build/install_manifest.txt")
+if(NOT EXISTS "/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/install_manifest.txt")
+  message(FATAL_ERROR "Cannot find install manifest: /mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/install_manifest.txt")
 endif()
 
-file(READ "/home/tyler/MidSeiersCities-main/build/install_manifest.txt" files)
+file(READ "/mnt/c/Users/colem/Downloads/481Final/MidSeiersCities/build/install_manifest.txt" files)
 string(REGEX REPLACE "\n" ";" files "${files}")
 foreach(file ${files})
   message(STATUS "Uninstalling $ENV{DESTDIR}${file}")
